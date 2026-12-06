@@ -1,0 +1,50 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+
+# Virtual environment
+Malicious_URL_Detection
+malicious_url_env/
+venv/
+.venv/
+env/
+.env.example
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+.env.example
+
+# Runtime database (created automatically on first run)
+data/scan_history.db
+data/*.db
+data/*.sqlite
+
+# ML model (large binary — use Git LFS if needed)
+ml/saved_models/*.pkl
+ml/saved_models/*.pkl.bak
+ml/saved_models/*.joblib
+
+# Test / coverage artefacts
+.pytest_cache/
+test_results/
+htmlcov/
+.coverage
+coverage.xml
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>Malicious URL Detector</title>
+
+    <link
+        rel="stylesheet"
+        href="popup.css"
+    >
+
+</head>
+
+<body>
+
+    <div class="container">
+
+        <!-- =================================================
+             HEADER
+        ================================================== -->
+
+        <div class="header">
+
+            <div class="header-icon">
+                🛡️
+            </div>
+
+            <div class="header-content">
+
+                <h1>
+                    URL Detector
+                </h1>
+
+                <p>
+                    Real-Time Security Analysis
+                </p>
+
+            </div>
+
+        </div>
+
+
+        <!-- =================================================
+             CURRENT URL
+        ================================================== -->
+
+        <div class="url-section">
+
+            <div class="section-header">
+
+                <span class="label">
+                    Current Website
+                </span>
+
+                <span
+                    id="connection-status"
+                    class="connection-status"
+                >
+                    ● Ready
+                </span>
+
+            </div>
+
+            <div
+                id="current-url"
+                class="url"
+            >
+                Loading...
+            </div>
+
+        </div>
+
+
+        <!-- =================================================
+             ANALYZE BUTTON
+        ================================================== -->
+
+        <button
+            id="analyze-btn"
+            class="analyze-button"
+        >
+
+            <span>
+                🔍
+            </span>
+
+            <span>
+                Analyze URL
+            </span>
+
+        </button>
+
+
+        <!-- =================================================
+             LOADING
+        ================================================== -->
+
+        <div
+            id="loading"
+            class="loading hidden"
+        >
+
+            <div class="spinner"></div>
+
+            <p>
+                Analyzing URL...
+            </p>
+
+            <span>
+                Checking security signals
+            </span>
+
+        </div>
+
+
+        <!-- =================================================
+             RESULT
+        ================================================== -->
+
+        <div
+            id="result"
+            class="result hidden"
+        >
+
+            <!-- ---------------------------------------------
+                 STATUS
+            ---------------------------------------------- -->
+
+            <div
+                id="status-container"
+                class="status-container"
+            >
+
+                <div
+                    id="status-icon"
+                    class="status-icon"
+                >
+                    🛡️
+                </div>
+
+                <div
+                    id="status"
+                    class="status"
+                >
+                    UNKNOWN
+                </div>
+
+                <div
+                    id="status-description"
+                    class="status-description"
+                >
+                    Waiting for analysis
+                </div>
+
+            </div>
+
+
+            <!-- ---------------------------------------------
+                 V7.4 RISK SCORE BAR
+            ---------------------------------------------- -->
+
+            <div class="risk-score-section">
+
+                <div class="risk-score-header">
+
+                    <span class="risk-score-label">
+                        Risk Score
+                    </span>
+
+                    <div class="risk-score-value">
+
+                        <strong id="risk-score">
+                            0
+                        </strong>
+
+                        <span>
+                            /100
+                        </span>
+
+                    </div>
+
+                </div>
+
+                <div class="risk-bar-wrapper">
+
+                    <div
+                        id="risk-progress-bar"
+                        class="risk-progress-bar"
+                        style="width: 0%;"
+                    ></div>
+
+                    <div
+                        id="risk-marker"
+                        class="risk-marker"
+                        style="left: 0%;"
+                    ></div>
+
+                </div>
+
+                <div class="risk-range-labels">
+
+                    <span class="safe-range">
+                        SAFE<br>
+                        <small>0–49</small>
+                    </span>
+
+                    <span class="suspicious-range">
+                        SUSPICIOUS<br>
+                        <small>50–84</small>
+                    </span>
+
+                    <span class="malicious-range">
+                        MALICIOUS<br>
+                        <small>85–100</small>
+                    </span>
+
+                </div>
+
+                <div
+                    id="risk-range-description"
+                    class="risk-range-description"
+                >
+                    Safe: 0–49 • Suspicious: 50–84 • Malicious: 85–100
+                </div>
+
+            </div>
+
+
+            <!-- ---------------------------------------------
+                 DETECTION REASONS
+            ---------------------------------------------- -->
+
+            <div class="reasons-section">
+
+                <div class="reasons-header">
+
+                    <h3>
+                        Detection Reasons
+                    </h3>
+
+                    <span id="reason-count">
+                        0
+                    </span>
+
+                </div>
+
+                <ul id="reasons">
+
+                    <!-- Reasons added by popup.js -->
+
+                </ul>
+
+            </div>
+
+        </div>
+
+
+        <!-- =================================================
+             ERROR
+        ================================================== -->
+
+        <div
+            id="error"
+            class="error hidden"
+        >
+
+            <div class="error-title">
+
+                ⚠️
+
+                <strong>
+                    Analysis Error
+                </strong>
+
+            </div>
+
+            <p id="error-message">
+                Unable to analyze URL.
+            </p>
+
+        </div>
+
+
+        <!-- =================================================
+             FOOTER
+        ================================================== -->
+
+        <div class="footer">
+
+            <span>
+                🛡️ Powered by Local Security Engine
+            </span>
+
+            <span>
+                No external API required
+            </span>
+
+        </div>
+
+    </div>
+
+
+    <!-- =====================================================
+         JAVASCRIPT
+    ===================================================== -->
+
+    <script src="popup.js"></script>
+
+</body>
+
+</html>

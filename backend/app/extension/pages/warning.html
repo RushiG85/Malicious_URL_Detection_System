@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>Security Warning - Malicious URL Detector</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+
+            display: flex;
+            align-items: center;
+            justify-content: center;
+
+            font-family:
+                Arial,
+                Helvetica,
+                sans-serif;
+
+            background:
+                linear-gradient(
+                    135deg,
+                    #160707,
+                    #2b0b0b,
+                    #160707
+                );
+
+            color: #ffffff;
+        }
+
+        .container {
+            width: min(720px, 92%);
+            margin: 30px auto;
+        }
+
+        .warning-card {
+            background: #ffffff;
+            color: #222222;
+
+            border-radius: 18px;
+            padding: 35px;
+
+            box-shadow:
+                0 20px 60px rgba(0, 0, 0, 0.45);
+
+            border-top: 7px solid #dc2626;
+        }
+
+        .icon {
+            width: 80px;
+            height: 80px;
+
+            margin: 0 auto 20px;
+
+            display: flex;
+            align-items: center;
+            justify-content: center;
+
+            border-radius: 50%;
+
+            background: #fee2e2;
+
+            font-size: 42px;
+        }
+
+        .badge {
+            display: inline-block;
+
+            padding: 7px 14px;
+
+            border-radius: 20px;
+
+            background: #fee2e2;
+            color: #b91c1c;
+
+            font-size: 12px;
+            font-weight: bold;
+
+            letter-spacing: 1px;
+
+            margin-bottom: 12px;
+        }
+
+        h1 {
+            margin: 0 0 12px;
+
+            text-align: center;
+
+            font-size: 30px;
+
+            color: #991b1b;
+        }
+
+        .subtitle {
+            margin: 0 auto 25px;
+
+            max-width: 580px;
+
+            text-align: center;
+
+            color: #555555;
+
+            line-height: 1.6;
+        }
+
+        .section {
+            margin-top: 22px;
+        }
+
+        .section-title {
+            margin-bottom: 8px;
+
+            font-size: 14px;
+            font-weight: bold;
+
+            color: #444444;
+        }
+
+        .url-box {
+            padding: 14px;
+
+            background: #f8f8f8;
+
+            border: 1px solid #dddddd;
+
+            border-radius: 10px;
+
+            word-break: break-all;
+
+            font-family:
+                Consolas,
+                Monaco,
+                monospace;
+
+            font-size: 13px;
+
+            color: #333333;
+        }
+
+        .scores {
+            display: grid;
+
+            grid-template-columns: 1fr 1fr;
+
+            gap: 15px;
+
+            margin-top: 20px;
+        }
+
+        .score-card {
+            padding: 18px;
+
+            border-radius: 12px;
+
+            background: #f8fafc;
+
+            border: 1px solid #e5e7eb;
+
+            text-align: center;
+        }
+
+        .score-label {
+            font-size: 13px;
+
+            color: #666666;
+
+            margin-bottom: 8px;
+        }
+
+        .score-value {
+            font-size: 30px;
+
+            font-weight: bold;
+        }
+
+        #risk-score {
+            color: #dc2626;
+        }
+
+        #safety-score {
+            color: #16a34a;
+        }
+
+        .ml-box {
+            padding: 18px;
+
+            border-radius: 12px;
+
+            background: #fff7ed;
+
+            border: 1px solid #fed7aa;
+        }
+
+        .ml-row {
+            display: flex;
+
+            justify-content: space-between;
+
+            align-items: center;
+
+            gap: 15px;
+
+            margin-bottom: 12px;
+        }
+
+        .ml-label {
+            color: #555555;
+
+            font-size: 13px;
+        }
+
+        .ml-value {
+            font-weight: bold;
+
+            color: #b91c1c;
+        }
+
+        .progress-container {
+            width: 100%;
+
+            height: 12px;
+
+            overflow: hidden;
+
+            border-radius: 10px;
+
+            background: #e5e7eb;
+        }
+
+        #ml-progress {
+            height: 100%;
+
+            width: 0%;
+
+            border-radius: 10px;
+
+            background: #dc2626;
+
+            transition: width 0.3s ease;
+        }
+
+        .reasons-box {
+            padding: 18px;
+
+            border-radius: 12px;
+
+            background: #fef2f2;
+
+            border: 1px solid #fecaca;
+        }
+
+        #reasons-list {
+            margin: 0;
+
+            padding-left: 22px;
+        }
+
+        #reasons-list li {
+            margin-bottom: 8px;
+
+            line-height: 1.5;
+
+            color: #444444;
+        }
+
+        #reasons-list li:last-child {
+            margin-bottom: 0;
+        }
+
+        .recommendation {
+            margin-top: 20px;
+
+            padding: 16px;
+
+            border-left: 4px solid #dc2626;
+
+            background: #fff7ed;
+
+            border-radius: 8px;
+
+            color: #555555;
+
+            line-height: 1.6;
+
+            font-size: 13px;
+        }
+
+        .buttons {
+            display: grid;
+
+            grid-template-columns: 1fr 1fr;
+
+            gap: 12px;
+
+            margin-top: 28px;
+        }
+
+        button {
+            border: none;
+
+            padding: 14px 18px;
+
+            border-radius: 10px;
+
+            font-size: 14px;
+
+            font-weight: bold;
+
+            cursor: pointer;
+
+            transition:
+                transform 0.15s ease,
+                opacity 0.15s ease;
+        }
+
+        button:hover {
+            transform: translateY(-1px);
+
+            opacity: 0.92;
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        #go-back {
+            background: #dc2626;
+
+            color: #ffffff;
+        }
+
+        #continue-anyway {
+            background: #e5e7eb;
+
+            color: #333333;
+        }
+
+        #continue-anyway:disabled {
+            opacity: 0.4;
+
+            cursor: not-allowed;
+
+            transform: none;
+        }
+
+        .acknowledge-row {
+            display: flex;
+
+            align-items: flex-start;
+
+            gap: 10px;
+
+            margin-top: 20px;
+
+            padding: 12px 14px;
+
+            background: #fff7ed;
+
+            border: 1px solid #fed7aa;
+
+            border-radius: 8px;
+
+            font-size: 13px;
+
+            color: #92400e;
+        }
+
+        .acknowledge-row input[type="checkbox"] {
+            margin-top: 2px;
+
+            flex-shrink: 0;
+
+            width: 16px;
+
+            height: 16px;
+
+            cursor: pointer;
+        }
+
+        .acknowledge-row label {
+            cursor: pointer;
+
+            line-height: 1.5;
+        }
+
+        .footer {
+            margin-top: 22px;
+
+            text-align: center;
+
+            font-size: 11px;
+
+            color: #888888;
+
+            line-height: 1.5;
+        }
+
+        .error {
+            margin-top: 15px;
+
+            padding: 12px;
+
+            border-radius: 8px;
+
+            background: #fee2e2;
+
+            color: #991b1b;
+
+            font-size: 13px;
+
+            display: none;
+        }
+
+        @media (max-width: 600px) {
+            .warning-card {
+                padding: 25px 20px;
+            }
+
+            h1 {
+                font-size: 24px;
+            }
+
+            .scores {
+                grid-template-columns: 1fr;
+            }
+
+            .buttons {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+
+        <div class="warning-card">
+
+            <div class="icon">
+                🚨
+            </div>
+
+            <div style="text-align: center;">
+                <span class="badge">
+                    SECURITY ALERT
+                </span>
+            </div>
+
+            <h1>
+                Potentially Malicious Website
+            </h1>
+
+            <p class="subtitle">
+                Our security system detected indicators associated
+                with phishing or malicious activity on this website.
+                For your protection, access has been blocked.
+            </p>
+
+            <!-- Detected URL -->
+            <div class="section">
+
+                <div class="section-title">
+                    Detected URL
+                </div>
+
+                <div
+                    id="blocked-url"
+                    class="url-box"
+                >
+                    Loading URL...
+                </div>
+
+            </div>
+
+            <!-- Scores -->
+            <div class="scores">
+
+                <div class="score-card">
+
+                    <div class="score-label">
+                        Risk Score
+                    </div>
+
+                    <div
+                        id="risk-score"
+                        class="score-value"
+                    >
+                        --
+                    </div>
+
+                </div>
+
+                <div class="score-card">
+
+                    <div class="score-label">
+                        Safety Score
+                    </div>
+
+                    <div
+                        id="safety-score"
+                        class="score-value"
+                    >
+                        --
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- ML Result -->
+            <div class="section">
+
+                <div class="section-title">
+                    Machine Learning Analysis
+                </div>
+
+                <div class="ml-box">
+
+                    <div class="ml-row">
+
+                        <span class="ml-label">
+                            ML Prediction
+                        </span>
+
+                        <span
+                            id="ml-prediction"
+                            class="ml-value"
+                        >
+                            Loading...
+                        </span>
+
+                    </div>
+
+                    <div class="ml-row">
+
+                        <span class="ml-label">
+                            Phishing Probability
+                        </span>
+
+                        <span
+                            id="ml-phishing-probability"
+                            class="ml-value"
+                        >
+                            --%
+                        </span>
+
+                    </div>
+
+                    <div class="progress-container">
+
+                        <div
+                            id="ml-progress"
+                            style="width: 0%;"
+                        ></div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- Detection Reasons -->
+            <div class="section">
+
+                <div class="section-title">
+                    Detection Reasons
+                </div>
+
+                <div class="reasons-box">
+
+                    <ul id="reasons-list">
+                        <li>
+                            Analyzing URL...
+                        </li>
+                    </ul>
+
+                </div>
+
+            </div>
+
+            <!-- Recommendation -->
+            <div class="recommendation">
+
+                <strong>Security Recommendation:</strong>
+
+                Do not enter passwords, banking information,
+                OTPs, credit card details, or other sensitive
+                information on this website.
+
+                If you reached this page unexpectedly,
+                it is recommended that you return to the
+                previous page.
+
+            </div>
+
+            <!-- Error -->
+            <div
+                id="error-message"
+                class="error"
+            ></div>
+
+            <!-- Acknowledge checkbox -->
+            <div class="acknowledge-row">
+
+                <input
+                    type="checkbox"
+                    id="acknowledge-checkbox"
+                >
+
+                <label for="acknowledge-checkbox">
+                    I understand this site may be dangerous.
+                    I accept full responsibility for continuing.
+                </label>
+
+            </div>
+
+            <!-- Buttons -->
+            <div class="buttons">
+
+                <button id="go-back">
+                    ← Go Back
+                </button>
+
+                <button
+                    id="continue-anyway"
+                    disabled
+                >
+                    Continue Anyway
+                </button>
+
+            </div>
+
+            <div class="footer">
+
+                Malicious URL Detector • Local AI/ML Security Analysis
+
+                <br>
+
+                This system provides a security assessment and
+                should not be considered an absolute guarantee
+                of website safety.
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <script src="warning.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,479 @@
+/* =========================================================
+   GLOBAL
+========================================================= */
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    width: 390px;
+    min-height: 560px;
+    font-family: "Segoe UI", Arial, sans-serif;
+    background: #f4f7fb;
+    color: #172033;
+}
+
+.container {
+    width: 100%;
+    min-height: 560px;
+    overflow: hidden;
+}
+
+/* =========================================================
+   HEADER
+========================================================= */
+
+.header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 20px 20px 18px;
+    background: linear-gradient(135deg, #172033, #24324b);
+    color: white;
+}
+
+.header-icon {
+    width: 42px;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 11px;
+    font-size: 22px;
+}
+
+.header-content h1 {
+    font-size: 19px;
+    font-weight: 750;
+    letter-spacing: 0.2px;
+}
+
+.header-content p {
+    margin-top: 4px;
+    font-size: 11px;
+    color: #b8c3d6;
+}
+
+/* =========================================================
+   URL SECTION
+========================================================= */
+
+.url-section {
+    margin: 15px 16px 12px;
+    padding: 14px;
+    background: white;
+    border: 1px solid #e1e7f0;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(16, 24, 40, 0.03);
+}
+
+.section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.label {
+    font-size: 10px;
+    font-weight: 800;
+    color: #7a8496;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+}
+
+.connection-status {
+    font-size: 10px;
+    font-weight: 700;
+    color: #16a34a;
+}
+
+.url {
+    font-size: 12px;
+    line-height: 1.5;
+    color: #344054;
+    word-break: break-all;
+}
+
+/* =========================================================
+   ANALYZE BUTTON
+========================================================= */
+
+.analyze-button {
+    width: calc(100% - 32px);
+    margin: 0 16px;
+    padding: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border: none;
+    border-radius: 10px;
+    background: #2563eb;
+    color: white;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.1s, opacity 0.2s;
+}
+
+.analyze-button:hover {
+    background: #1d4ed8;
+}
+
+.analyze-button:active {
+    transform: scale(0.98);
+}
+
+.analyze-button:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+/* =========================================================
+   LOADING
+========================================================= */
+
+.loading {
+    padding: 30px 20px 20px;
+    text-align: center;
+}
+
+.spinner {
+    width: 30px;
+    height: 30px;
+    margin: 0 auto 12px;
+    border: 3px solid #dce5f5;
+    border-top-color: #2563eb;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+
+.loading p {
+    font-size: 12px;
+    font-weight: 700;
+    color: #344054;
+}
+
+.loading span {
+    display: block;
+    margin-top: 4px;
+    font-size: 10px;
+    color: #98a2b3;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* =========================================================
+   RESULT
+========================================================= */
+
+.result {
+    margin: 14px 16px 0;
+}
+
+/* =========================================================
+   STATUS
+========================================================= */
+
+.status-container {
+    padding: 17px;
+    background: white;
+    border: 1px solid #e1e7f0;
+    border-radius: 14px;
+    text-align: center;
+    transition: background 0.2s, border-color 0.2s;
+}
+
+.status-icon {
+    font-size: 34px;
+    margin-bottom: 5px;
+}
+
+.status {
+    font-size: 18px;
+    font-weight: 850;
+    letter-spacing: 0.6px;
+}
+
+.status-description {
+    margin-top: 4px;
+    font-size: 10px;
+    color: #667085;
+}
+
+/* =========================================================
+   STATUS COLORS
+========================================================= */
+
+.status-container.safe {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+}
+
+.status-container.safe .status {
+    color: #15803d;
+}
+
+.status-container.suspicious {
+    background: #fffbeb;
+    border-color: #fde68a;
+}
+
+.status-container.suspicious .status {
+    color: #b45309;
+}
+
+.status-container.malicious {
+    background: #fff1f2;
+    border-color: #fecdd3;
+}
+
+.status-container.malicious .status {
+    color: #be123c;
+}
+
+/* =========================================================
+   RISK SCORE BAR
+   SAFE:       0–49
+   SUSPICIOUS: 50–84
+   MALICIOUS:  85–100
+========================================================= */
+
+.risk-score-section {
+    margin-top: 10px;
+    padding: 14px;
+    background: white;
+    border: 1px solid #e1e7f0;
+    border-radius: 12px;
+}
+
+.risk-score-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+.risk-score-label {
+    font-size: 10px;
+    font-weight: 800;
+    color: #7a8496;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.risk-score-value {
+    display: flex;
+    align-items: baseline;
+    gap: 2px;
+}
+
+.risk-score-value strong {
+    font-size: 24px;
+    font-weight: 850;
+    color: #344054;
+}
+
+.risk-score-value span {
+    font-size: 11px;
+    color: #98a2b3;
+}
+
+.risk-bar-wrapper {
+    position: relative;
+    width: 100%;
+    height: 10px;
+    overflow: visible;
+    border-radius: 20px;
+    background: linear-gradient(
+        to right,
+        #22c55e 0%,
+        #22c55e 49%,
+        #f59e0b 49%,
+        #f59e0b 84%,
+        #ef4444 84%,
+        #ef4444 100%
+    );
+    box-shadow: inset 0 0 0 1px rgba(16, 24, 40, 0.05);
+}
+
+.risk-progress-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    border-radius: 20px;
+    background: linear-gradient(
+        to right,
+        rgba(255, 255, 255, 0.30),
+        rgba(255, 255, 255, 0.08)
+    );
+    transition: width 0.35s ease;
+}
+
+.risk-marker {
+    position: absolute;
+    top: 50%;
+    width: 14px;
+    height: 14px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: white;
+    border: 3px solid #344054;
+    box-shadow: 0 2px 6px rgba(16, 24, 40, 0.20);
+    transition: left 0.35s ease, border-color 0.2s ease;
+}
+
+.risk-range-labels {
+    display: grid;
+    grid-template-columns: 49fr 35fr 16fr;
+    gap: 4px;
+    margin-top: 9px;
+    font-size: 8px;
+    font-weight: 800;
+    line-height: 1.25;
+    letter-spacing: 0.2px;
+    text-align: center;
+}
+
+.risk-range-labels small {
+    font-size: 8px;
+    font-weight: 700;
+}
+
+.safe-range {
+    color: #15803d;
+    text-align: left;
+}
+
+.suspicious-range {
+    color: #b45309;
+    text-align: center;
+}
+
+.malicious-range {
+    color: #be123c;
+    text-align: right;
+}
+
+.risk-range-description {
+    margin-top: 9px;
+    padding-top: 8px;
+    border-top: 1px solid #eef1f5;
+    text-align: center;
+    font-size: 9px;
+    line-height: 1.4;
+    color: #7a8496;
+}
+
+/* =========================================================
+   DETECTION REASONS
+========================================================= */
+
+.reasons-section {
+    margin-top: 10px;
+    padding: 14px;
+    background: white;
+    border: 1px solid #e1e7f0;
+    border-radius: 12px;
+}
+
+.reasons-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+.reasons-section h3 {
+    font-size: 12px;
+    font-weight: 800;
+    color: #172033;
+}
+
+#reason-count {
+    min-width: 20px;
+    padding: 3px 7px;
+    border-radius: 20px;
+    background: #eef2f7;
+    color: #667085;
+    font-size: 9px;
+    font-weight: 800;
+    text-align: center;
+}
+
+.reasons-section ul {
+    padding-left: 17px;
+    max-height: 120px;
+    overflow-y: auto;
+}
+
+.reasons-section li {
+    margin-bottom: 6px;
+    font-size: 11px;
+    line-height: 1.45;
+    color: #536075;
+}
+
+.reasons-section li:last-child {
+    margin-bottom: 0;
+}
+
+/* =========================================================
+   ERROR
+========================================================= */
+
+.error {
+    margin: 14px 16px 0;
+    padding: 13px;
+    border-radius: 10px;
+    background: #fff1f2;
+    border: 1px solid #fecdd3;
+    color: #be123c;
+    font-size: 11px;
+}
+
+.error-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.error p {
+    margin-top: 5px;
+    line-height: 1.5;
+}
+
+/* =========================================================
+   FOOTER
+========================================================= */
+
+.footer {
+    padding: 15px 18px 18px;
+    text-align: center;
+    color: #98a2b3;
+    font-size: 9px;
+    line-height: 1.6;
+}
+
+.footer span {
+    display: block;
+}
+
+/* =========================================================
+   UTILITY
+========================================================= */
+
+.hidden {
+    display: none !important;
+}
