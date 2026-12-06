@@ -3,7 +3,33 @@
 // DASHBOARD JAVASCRIPT - V7.4
 // ============================================================
 
-const API_BASE_URL = "http://127.0.0.1:8000";
+function getCandidateApiBaseUrls() {
+    const candidates = [];
+
+    if (
+        window.location &&
+        (window.location.protocol === "http:" || window.location.protocol === "https:") &&
+        window.location.origin &&
+        window.location.origin !== "null"
+    ) {
+        candidates.push(window.location.origin);
+    }
+
+    for (const fallback of [
+        "http://127.0.0.1:8000",
+        "http://localhost:8000"
+    ]) {
+        if (!candidates.includes(fallback)) {
+            candidates.push(fallback);
+        }
+    }
+
+    return candidates;
+}
+
+let API_BASE_URL = getCandidateApiBaseUrls()[0];
+let apiBaseResolved = false;
+let isApiConnected = false;
 
 
 // ============================================================
@@ -125,54 +151,104 @@ function safeText(value, fallback = "") {
 // API CONNECTION STATUS
 // ============================================================
 
-async function checkAPIStatus() {
+async function probeAPIHealth(baseUrl) {
 
-    if (
-        !apiStatusDot ||
-        !apiStatusText ||
-        !apiStatusDescription
-    ) {
-        return;
+    const response = await fetch(
+        `${baseUrl}/health`,
+        {
+            method: "GET",
+            cache: "no-store"
+        }
+    );
+
+    if (!response.ok) {
+        throw new Error(`API unavailable (${response.status})`);
     }
 
-    try {
+    const data = await response.json();
 
-        const response = await fetch(
-            `${API_BASE_URL}/health`,
-            {
-                method: "GET",
-                cache: "no-store"
+    if (!data || data.status !== "healthy") {
+        throw new Error("Invalid health response");
+    }
+
+    return data;
+}
+
+
+async function checkAPIStatus(options = {}) {
+
+    const { refreshStatsOnReconnect = true } = options;
+
+    const candidates = [
+        API_BASE_URL,
+        ...getCandidateApiBaseUrls()
+    ].filter(
+        (url, index, arr) => url && arr.indexOf(url) === index
+    );
+
+    let lastError = null;
+
+    for (const baseUrl of candidates) {
+
+        try {
+
+            await probeAPIHealth(baseUrl);
+
+            const wasDisconnected = !isApiConnected;
+
+            API_BASE_URL = baseUrl;
+            apiBaseResolved = true;
+            isApiConnected = true;
+
+            if (apiStatusDot) {
+                apiStatusDot.classList.remove("disconnected");
+                apiStatusDot.classList.add("connected");
             }
-        );
 
-        if (!response.ok) {
-            throw new Error("API unavailable");
+            if (apiStatusText) {
+                apiStatusText.textContent = "API Connected";
+            }
+
+            if (apiStatusDescription) {
+                apiStatusDescription.textContent =
+                    "Local security engine";
+            }
+
+            if (wasDisconnected && refreshStatsOnReconnect) {
+                loadStatistics();
+            }
+
+            return true;
+
+        } catch (error) {
+            lastError = error;
         }
+    }
 
-        apiStatusDot.classList.remove("disconnected");
-        apiStatusDot.classList.add("connected");
+    console.error(
+        "API status check failed:",
+        lastError
+    );
 
-        apiStatusText.textContent = "API Connected";
+    apiBaseResolved = false;
+    isApiConnected = false;
 
-        apiStatusDescription.textContent =
-            "Local security engine";
-
-    } catch (error) {
-
-        console.error(
-            "API status check failed:",
-            error
-        );
-
+    if (apiStatusDot) {
         apiStatusDot.classList.remove("connected");
         apiStatusDot.classList.add("disconnected");
+    }
 
+    if (apiStatusText) {
         apiStatusText.textContent =
             "API Disconnected";
+    }
 
+    if (apiStatusDescription) {
         apiStatusDescription.textContent =
             "Backend server offline";
     }
+
+    return false;
 }
 
 
@@ -470,6 +546,10 @@ async function analyzeURL() {
         "Analyzing...";
 
     try {
+
+        if (!apiBaseResolved) {
+            await checkAPIStatus({ refreshStatsOnReconnect: false });
+        }
 
         const response =
             await fetch(
@@ -1314,6 +1394,10 @@ async function loadStatistics() {
 
     try {
 
+        if (!apiBaseResolved) {
+            await checkAPIStatus({ refreshStatsOnReconnect: false });
+        }
+
         const response =
             await fetch(
                 `${API_BASE_URL}/api/statistics`,
@@ -1572,6 +1656,10 @@ async function loadHistory() {
         `;
 
 
+        if (!apiBaseResolved) {
+            await checkAPIStatus({ refreshStatsOnReconnect: false });
+        }
+
         const response =
             await fetch(
                 `${API_BASE_URL}/api/history?limit=500`,
@@ -1795,6 +1883,10 @@ if (clearHistoryButton) {
 
             try {
 
+                if (!apiBaseResolved) {
+                    await checkAPIStatus({ refreshStatsOnReconnect: false });
+                }
+
                 const response =
                     await fetch(
                         `${API_BASE_URL}/api/history`,
@@ -1964,13 +2056,13 @@ if (analyzeButton) {
 
 document.addEventListener(
     "DOMContentLoaded",
-    () => {
+    async () => {
 
         showDashboard();
 
-        loadStatistics();
+        await checkAPIStatus({ refreshStatsOnReconnect: false });
 
-        checkAPIStatus();
+        await loadStatistics();
 
         /*
          * Check backend connection every 5 seconds.

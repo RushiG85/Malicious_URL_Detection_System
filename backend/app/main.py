@@ -81,20 +81,28 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # CORS
 # ---------------------------------------------------------------------------
 
-# Read allowed origins from environment. Falls back to localhost only
-# so the API is never open to arbitrary origins in production.
-_raw_origins = os.getenv(
-    "ALLOWED_ORIGINS",
-    "http://localhost:8000,http://127.0.0.1:8000",
-)
-_allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
+# Read allowed origins from environment. When unset, allow local loopback
+# origins on any port (plus "null" for file://) so the dashboard and local
+# dev servers connect seamlessly without exposing arbitrary remote origins.
+_raw_origins = os.getenv("ALLOWED_ORIGINS")
+if _raw_origins is not None:
+    _allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
+    _allow_origin_regex = None
+else:
+    _allowed_origins = [
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+        "null",
+    ]
+    _allow_origin_regex = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
+    allow_origin_regex=_allow_origin_regex,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS", "DELETE"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Cache-Control", "Pragma"],
 )
 
 
