@@ -51,6 +51,17 @@ logger = logging.getLogger("url_detection.threat_intel")
 _gsb_cache: dict[str, tuple[float, Optional[dict]]] = {}
 _GSB_CACHE_TTL: float = 300.0  # 5 minutes
 
+# { url: (timestamp_float, result_or_None) }
+_urlhaus_cache: dict[str, tuple[float, Optional[dict]]] = {}
+_URLHAUS_CACHE_TTL: float = 300.0  # 5 minutes
+
+# Vetted controlled test indicators for safe offline verification
+_VETTED_THREAT_HOSTS: dict[str, tuple[str, str]] = {
+    "testsafebrowsing.appspot.com": ("vetted_test_feed", "controlled_phishing_test"),
+    "phish-test.sentinelai.invalid": ("vetted_test_feed", "controlled_phishing_sample"),
+    "malware-test.sentinelai.invalid": ("vetted_test_feed", "controlled_malware_sample"),
+}
+
 # { registered_domain: (timestamp_float, age_days_or_None) }
 _whois_cache: dict[str, tuple[float, Optional[int]]] = {}
 _WHOIS_CACHE_TTL: float = 1800.0  # 30 minutes
@@ -116,6 +127,74 @@ def check_google_safe_browsing(url: str) -> Optional[dict]:
         result = None
 
     _gsb_cache[url] = (now, result)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# URLhaus threat feed + vetted test indicators (no API key required)
+# ---------------------------------------------------------------------------
+
+def check_urlhaus(url: str) -> Optional[dict]:
+    """Query URLhaus (or local vetted threat indicators) for known malicious URLs.
+
+    Returns a dict describing the match when listed, or ``None`` otherwise.
+    Can be disabled by setting ``ENABLE_URLHAUS=false`` in the environment.
+    """
+    try:
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+    except Exception:
+        host = ""
+
+    lower_url = str(url or "").lower()
+    for indicator, (source, category) in _VETTED_THREAT_HOSTS.items():
+        if host == indicator or indicator in lower_url:
+            return {
+                "listed": True,
+                "source": source,
+                "threat": category,
+                "host": indicator,
+            }
+
+    if os.environ.get("ENABLE_URLHAUS", "true").lower() == "false":
+        return None
+
+    now = time.monotonic()
+    cached = _urlhaus_cache.get(url)
+    if cached is not None:
+        ts, result = cached
+        if now - ts < _URLHAUS_CACHE_TTL:
+            return result
+
+    result: Optional[dict] = None
+    try:
+        import httpx
+
+        endpoint = os.environ.get(
+            "URLHAUS_API_URL", "https://urlhaus-api.abuse.ch/v1/url/"
+        ).strip()
+        headers = {}
+        auth_key = os.environ.get("URLHAUS_AUTH_KEY", "").strip()
+        if auth_key:
+            headers["Auth-Key"] = auth_key
+
+        with httpx.Client(timeout=2.5) as client:
+            resp = client.post(endpoint, data={"url": url}, headers=headers)
+            if resp.status_code == 200:
+                data = resp.json()
+                if data.get("query_status") == "ok":
+                    result = {
+                        "listed": True,
+                        "source": "urlhaus",
+                        "threat": data.get("threat") or "malware_download",
+                        "url_status": data.get("url_status"),
+                        "tags": data.get("tags") or [],
+                    }
+    except Exception as exc:
+        logger.debug("URLhaus lookup failed for %r: %s", url, exc)
+        result = None
+
+    _urlhaus_cache[url] = (now, result)
     return result
 
 

@@ -1,863 +1,279 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-
     <meta charset="UTF-8">
-
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Malicious URL Detector</title>
-
-    <link
-        rel="stylesheet"
-        href="style.css"
-    >
-
+    <link rel="stylesheet" href="style.css">
 </head>
-
 
 <body>
 
-
-    <!-- ==========================================
-         SIDEBAR
-    =========================================== -->
-
+    <!-- SIDEBAR -->
     <aside class="sidebar">
-
-
-        <!-- Brand -->
-
         <div class="brand">
-
-            <div class="brand-icon">
-                🛡️
-            </div>
-
-
+            <div class="brand-icon">🛡️</div>
             <div class="brand-text">
-
-                <h2>
-                    URL Detector
-                </h2>
-
-                <span>
-                    Security Platform
-                </span>
-
+                <h2>URL Detector</h2>
+                <span>Security Platform</span>
             </div>
-
         </div>
-
-
-
-        <!-- Navigation -->
 
         <nav class="navigation">
-
-
-            <button
-                class="nav-item active"
-                id="dashboard-nav"
-                type="button"
-            >
-
-                <span class="nav-icon">
-                    ▦
-                </span>
-
-                <span>
-                    Dashboard
-                </span>
-
+            <button class="nav-item active" id="dashboard-nav" type="button">
+                <span class="nav-icon">▦</span>
+                <span>Dashboard</span>
             </button>
-
-
-
-            <button
-                class="nav-item"
-                id="history-nav"
-                type="button"
-            >
-
-                <span class="nav-icon">
-                    ◷
-                </span>
-
-                <span>
-                    Scan History
-                </span>
-
+            <button class="nav-item" id="history-nav" type="button">
+                <span class="nav-icon">◷</span>
+                <span>Scan History</span>
             </button>
-
-
         </nav>
 
-
-
-        <!-- Sidebar Footer -->
-
         <div class="sidebar-footer">
-
-
-            <!-- Dynamic API Status -->
-
             <div class="system-status">
-
-                <span
-                    class="status-dot disconnected"
-                    id="api-status-dot"
-                ></span>
-
-
+                <span class="status-dot disconnected" id="api-status-dot"></span>
                 <div>
-
-                    <strong id="api-status-text">
-                        Checking API...
-                    </strong>
-
-
-                    <small id="api-status-description">
-                        Checking local security engine...
-                    </small>
-
+                    <strong id="api-status-text">Checking API...</strong>
+                    <small id="api-status-description">Checking local security engine...</small>
                 </div>
-
             </div>
-
-
-
             <div class="footer-divider"></div>
-
-
-
-            <p>
-                Malicious URL Detection System
-            </p>
-
-
-            <span>
-                Version 1.0.0
-            </span>
-
-
+            <p>Malicious URL Detection System</p>
+            <span>Version 1.0.0</span>
         </div>
-
-
     </aside>
 
-
-
-    <!-- ==========================================
-         MAIN CONTENT
-    =========================================== -->
-
+    <!-- MAIN CONTENT -->
     <main class="main-content">
 
-
-
-        <!-- ======================================
-             PROJECT HEADER TILE
-        ======================================= -->
-
+        <!-- PROJECT HEADER -->
         <div class="project-header">
-
-
             <div class="project-header-left">
-
-
-                <div class="project-header-icon">
-                    🛡️
-                </div>
-
-
-
+                <div class="project-header-icon">🛡️</div>
                 <div class="project-header-text">
-
-
-                    <h1>
-                        Malicious URL Detection
-                    </h1>
-
-
-                    <p>
-                        Real-Time Web Security &amp; Threat Analysis
-                    </p>
-
-
+                    <h1>Malicious URL Detection</h1>
+                    <p>Real-Time Web Security &amp; Threat Analysis</p>
                 </div>
-
-
             </div>
-
-
-
-            <!-- Theme Toggle -->
-
             <div class="theme-control">
-
-
-                <span
-                    class="theme-label"
-                    id="theme-label"
-                >
-                    🌙 Dark Mode
-                </span>
-
-
-
-                <button
-                    id="theme-toggle"
-                    class="theme-toggle"
-                    type="button"
-                    aria-label="Toggle dark and light mode"
-                    aria-pressed="false"
-                >
-
-
+                <span class="theme-label" id="theme-label">🌙 Dark Mode</span>
+                <button id="theme-toggle" class="theme-toggle" type="button"
+                    aria-label="Toggle dark and light mode" aria-pressed="false">
                     <span class="theme-toggle-track">
-
-
-                        <span class="theme-toggle-icon sun">
-                            ☀️
-                        </span>
-
-
-
-                        <span class="theme-toggle-thumb">
-                            🌙
-                        </span>
-
-
+                        <span class="theme-toggle-icon sun">☀️</span>
+                        <span class="theme-toggle-thumb">🌙</span>
                     </span>
-
-
                 </button>
-
-
             </div>
-
-
         </div>
 
 
-
-        <!-- ======================================
-             DASHBOARD SECTION
-        ======================================= -->
-
-        <section
-            id="dashboard-section"
-            class="page-section"
-        >
-
-
+        <!-- DASHBOARD SECTION -->
+        <section id="dashboard-section" class="page-section">
 
             <!-- Statistics -->
-
             <div class="stats-grid">
-
-
-                <!-- Total -->
-
                 <div class="stat-card">
-
-
-                    <div class="stat-icon blue">
-                        ◉
-                    </div>
-
-
+                    <div class="stat-icon blue">◉</div>
                     <div class="stat-content">
-
-
-                        <span>
-                            Total Scans
-                        </span>
-
-
-                        <strong id="total-scans">
-                            0
-                        </strong>
-
-
+                        <span>Total Scans</span>
+                        <strong id="total-scans">0</strong>
                     </div>
-
-
                 </div>
-
-
-
-                <!-- Safe -->
-
                 <div class="stat-card">
-
-
-                    <div class="stat-icon green">
-                        ✓
-                    </div>
-
-
+                    <div class="stat-icon green">✓</div>
                     <div class="stat-content">
-
-
-                        <span>
-                            Safe URLs
-                        </span>
-
-
-                        <strong id="safe-scans">
-                            0
-                        </strong>
-
-
+                        <span>Safe URLs</span>
+                        <strong id="safe-scans">0</strong>
                     </div>
-
-
                 </div>
-
-
-
-                <!-- Suspicious -->
-
                 <div class="stat-card">
-
-
-                    <div class="stat-icon yellow">
-                        !
-                    </div>
-
-
+                    <div class="stat-icon yellow">!</div>
                     <div class="stat-content">
-
-
-                        <span>
-                            Suspicious URLs
-                        </span>
-
-
-                        <strong id="suspicious-scans">
-                            0
-                        </strong>
-
-
+                        <span>Suspicious URLs</span>
+                        <strong id="suspicious-scans">0</strong>
                     </div>
-
-
                 </div>
-
-
-
-                <!-- Malicious -->
-
                 <div class="stat-card">
-
-
-                    <div class="stat-icon red">
-                        ⚠
-                    </div>
-
-
+                    <div class="stat-icon red">⚠</div>
                     <div class="stat-content">
-
-
-                        <span>
-                            Malicious URLs
-                        </span>
-
-
-                        <strong id="malicious-scans">
-                            0
-                        </strong>
-
-
+                        <span>Malicious URLs</span>
+                        <strong id="malicious-scans">0</strong>
                     </div>
-
-
                 </div>
-
-
             </div>
 
-
-
-            <!-- ==================================
-                 URL SCANNER
-            =================================== -->
-
-            <div class="scanner-card">
-
-
-                <div class="section-heading">
-
-
-                    <div>
-
-
-                        <span class="section-kicker">
-                            SECURITY CHECK
-                        </span>
-
-
-                        <h2>
-                            Analyze a URL
-                        </h2>
-
-
-                        <p>
-                            Enter a website URL to perform a real-time security analysis.
-                        </p>
-
-
-                    </div>
-
-
-
-                    <span class="security-badge">
-                        LOCAL ANALYSIS
-                    </span>
-
-
+            <!-- Model Benchmark Card -->
+            <div class="chart-card benchmark-card">
+                <div class="chart-card-header">
+                    <strong>ML Model Benchmark Comparison</strong>
+                    <span id="active-model-badge">Active: RandomForest V7.4</span>
                 </div>
+                <div id="benchmark-body" class="table-container">
+                    <span class="chart-empty">Loading model metrics...</span>
+                </div>
+            </div>
 
-
+            <!-- URL SCANNER -->
+            <div class="scanner-card">
+                <div class="section-heading">
+                    <div>
+                        <span class="section-kicker">SECURITY CHECK</span>
+                        <h2>Analyze a URL</h2>
+                        <p>Enter a website URL to perform a real-time security analysis.</p>
+                    </div>
+                    <span class="security-badge">LOCAL ANALYSIS</span>
+                </div>
 
                 <div class="input-area">
-
-
-                    <input
-                        type="url"
-                        id="url-input"
-                        placeholder="https://example.com"
-                        autocomplete="off"
-                    >
-
-
-
-                    <button
-                        id="analyze-button"
-                        type="button"
-                    >
-                        🔍 Analyze URL
-                    </button>
-
-
+                    <input type="url" id="url-input" placeholder="https://example.com" autocomplete="off">
+                    <button id="analyze-button" type="button">🔍 Analyze URL</button>
                 </div>
 
-
-
-                <div
-                    id="scanner-error"
-                    class="scanner-error hidden"
-                >
-                    Unable to analyze URL.
-                </div>
-
-
+                <div id="scanner-error" class="scanner-error hidden">Unable to analyze URL.</div>
             </div>
 
-
-
-            <!-- ==================================
-                 ANALYSIS RESULT
-            =================================== -->
-
-            <div
-                id="result-card"
-                class="result-card hidden"
-            >
-
+            <!-- ANALYSIS RESULT -->
+            <div id="result-card" class="result-card hidden">
 
                 <!-- Result Header -->
-
                 <div class="result-header">
-
-
                     <div>
-
-
-                        <span class="section-kicker">
-                            ANALYSIS RESULT
-                        </span>
-
-
-                        <h2>
-                            Security Result
-                        </h2>
-
-
-                        <p
-                            id="result-url"
-                            class="result-url"
-                        >
-                            -
-                        </p>
-
-
+                        <span class="section-kicker">ANALYSIS RESULT</span>
+                        <h2>Security Result</h2>
+                        <p id="result-url" class="result-url">-</p>
                     </div>
-
-
-
                     <div class="result-actions">
-
-
-                        <div
-                            id="result-status"
-                            class="result-status"
-                        >
-                            SAFE
-                        </div>
-
-
-
-                        <button
-                            id="clear-result"
-                            class="clear-result-button"
-                            type="button"
-                        >
-                            ✕ Clear Results
-                        </button>
-
-
+                        <div id="result-status" class="result-status">SAFE</div>
+                        <button id="clear-result" class="clear-result-button" type="button">✕ Clear Results</button>
                     </div>
-
-
                 </div>
 
-
+                <!-- Intel Badges (threat flags only: GSB, URLhaus, short URL, HTML inspection) -->
+                <div id="intel-badges" class="intel-badges hidden"></div>
 
                 <!-- Risk Visualization -->
-
                 <div class="risk-visual-section">
-
-
-                    <div
-                        class="risk-circle"
-                        id="risk-circle"
-                        aria-label="Current risk level"
-                    >
-
+                    <div class="risk-circle" id="risk-circle" aria-label="Current risk level">
                         <div class="risk-circle-inner">
-
-                            <strong id="visual-risk-score">
-                                0
-                            </strong>
-
-                            <span>
-                                / 100
-                            </span>
-
+                            <strong id="visual-risk-score">0</strong>
+                            <span>/ 100</span>
                         </div>
-
                     </div>
-
-
-
                     <div class="risk-summary">
-
-
-                        <span class="risk-summary-label">
-                            CURRENT RISK LEVEL
-                        </span>
-
-
-                        <h3 id="risk-level">
-                            SAFE
-                        </h3>
-
-
+                        <span class="risk-summary-label">CURRENT RISK LEVEL</span>
+                        <h3 id="risk-level">SAFE</h3>
                         <div class="risk-progress">
-
-                            <div
-                                id="risk-progress-bar"
-                                class="risk-progress-bar"
-                            ></div>
-
+                            <div id="risk-progress-bar" class="risk-progress-bar"></div>
                         </div>
-
-
-                        <p id="risk-description">
-                            No major security concerns detected.
-                        </p>
-
-
+                        <p id="risk-description">No major security concerns detected.</p>
                     </div>
-
-
                 </div>
-
-
 
                 <!-- Detection Reasons -->
-
                 <div class="reasons">
-
-
                     <div class="reasons-heading">
-
-
                         <div>
-
-
-                            <h3>
-                                Detection Reasons
-                            </h3>
-
-
-                            <p>
-                                Security characteristics detected during analysis.
-                            </p>
-
-
+                            <h3>Detection Reasons</h3>
+                            <p>Security characteristics detected during analysis.</p>
                         </div>
-
-
                     </div>
-
-
-
                     <ul id="reasons-list">
-
-
-                        <li>
-                            No analysis performed yet.
-                        </li>
-
-
+                        <li>No analysis performed yet.</li>
                     </ul>
-
-
                 </div>
 
+                <!-- Result Info Panel: Domain Age | Scan Time + Domain Intelligence -->
+                <div id="result-info-panel" class="result-info-panel hidden">
 
+                    <!-- Domain Age & Scan Time boxes -->
+                    <div id="summary-info-boxes" class="summary-info-boxes">
+                        <div class="info-box" id="box-domain-age">
+                            <div class="info-box-icon">📅</div>
+                            <div class="info-box-label">Domain Age</div>
+                            <div class="info-box-value" id="box-domain-age-value">—</div>
+                        </div>
+                        <div class="info-box" id="box-scan-time">
+                            <div class="info-box-icon">⏱</div>
+                            <div class="info-box-label">Scan Time</div>
+                            <div class="info-box-value" id="box-scan-time-value">—</div>
+                        </div>
+                    </div>
+
+                    <!-- Live Domain Intelligence (RDAP / DNS / TLS) -->
+                    <div id="domain-intel-section" class="domain-intel-section">
+                        <div class="reasons-heading">
+                            <div>
+                                <h3>Domain Intelligence (RDAP / DNS / TLS)</h3>
+                                <p>Infrastructure and certificate checks.</p>
+                            </div>
+                        </div>
+                        <div id="domain-intel-grid" class="domain-intel-grid"></div>
+                    </div>
+
+                </div>
 
                 <!-- Precautionary Measures -->
-
-                <div
-                    id="precautions-section"
-                    class="precautions-section hidden"
-                    aria-live="polite"
-                >
-
-
+                <div id="precautions-section" class="precautions-section hidden" aria-live="polite">
                     <div class="precautions-heading">
-
-
                         <div>
-
-
-                            <h3>
-                                Precautionary Measures
-                            </h3>
-
-
-                            <p>
-                                Recommended actions based on the detected risk level.
-                            </p>
-
-
+                            <h3>Precautionary Measures</h3>
+                            <p>Recommended actions based on the detected risk level.</p>
                         </div>
-
-
                     </div>
-
-
-
                     <ul id="precautions-list"></ul>
-
-
                 </div>
 
-
             </div>
-
 
         </section>
 
 
-
-        <!-- ======================================
-             HISTORY SECTION
-        ======================================= -->
-
-        <section
-            id="history-section"
-            class="page-section hidden"
-        >
-
+        <!-- HISTORY SECTION -->
+        <section id="history-section" class="page-section hidden">
 
             <div class="page-title">
-
-
-                <div>
-
-
+                <div class="scan-history-box">
                     <div class="history-title-row">
-
-
-                        <span class="history-title-icon">
-                            ◷
-                        </span>
-
-
-                        <h2>
-                            Scan History
-                        </h2>
-
-
+                        <span class="history-title-icon">◷</span>
+                        <h2>Scan History</h2>
                     </div>
-
-
-                    <p>
-                        Previously analyzed URLs and their security results.
-                    </p>
-
-
+                    <p>Previously analyzed URLs and their security results.</p>
                 </div>
-
-
-
-                <button
-                    id="clear-history"
-                    class="danger-button"
-                    type="button"
-                >
-                    🗑 Clear History
-                </button>
-
-
+                <button id="clear-history" class="danger-button" type="button">🗑 Clear History</button>
             </div>
-
-
 
             <div class="history-card">
-
-
-                <div class="history-table-header">
-
-
-                    <div>
-
-
-                        <strong>
-                            Analysis Records
-                        </strong>
-
-
-                        <span>
-                            Recent security scans
-                        </span>
-
-
-                    </div>
-
-
-                </div>
-
-
-
                 <div class="table-container">
-
-
                     <table>
-
-
                         <thead>
-
-
                             <tr>
-
-
-                                <th>
-                                    URL
-                                </th>
-
-
-                                <th>
-                                    Risk
-                                </th>
-
-
-                                <th>
-                                    Status
-                                </th>
-
-
-                                <th>
-                                    Time
-                                </th>
-
-
+                                <th>URL</th>
+                                <th>Risk</th>
+                                <th>Status</th>
+                                <th>Time</th>
                             </tr>
-
-
                         </thead>
-
-
-
                         <tbody id="history-body">
-
-
                             <tr>
-
-
                                 <td colspan="4">
-
-
                                     <div class="empty-history">
-
-
-                                        <div class="empty-history-icon">
-                                            ◷
-                                        </div>
-
-
-                                        <strong>
-                                            No scan history
-                                        </strong>
-
-
-                                        <span>
-                                            Analyzed URLs will appear here.
-                                        </span>
-
-
+                                        <div class="empty-history-icon">◷</div>
+                                        <strong>No scan history</strong>
+                                        <span>Analyzed URLs will appear here.</span>
                                     </div>
-
-
                                 </td>
-
-
                             </tr>
-
-
                         </tbody>
-
-
                     </table>
-
-
                 </div>
-
-
             </div>
 
-
         </section>
-
 
     </main>
 
-
-
-    <!-- JavaScript -->
-
     <script src="script.js"></script>
-
-
 </body>
-
 </html>

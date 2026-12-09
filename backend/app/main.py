@@ -12,8 +12,8 @@ Responsibilities:
 - Root and health endpoints
 """
 
-import os
 import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -25,6 +25,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
 
 from backend.app.api.routes import router
+from backend.app.config import settings
 from backend.app.core.limiter import limiter
 from backend.app.database.db import create_tables
 
@@ -65,10 +66,17 @@ async def lifespan(app: FastAPI):
 # FastAPI application
 # ---------------------------------------------------------------------------
 
+# Production hardening: disable Swagger / ReDoc when APP_ENV=production
+_APP_ENV = settings.app_env
+_IS_PRODUCTION = settings.is_production
+
 app = FastAPI(
     title="Malicious URL Detection API",
     description="Hybrid ML + rule-based malicious and phishing URL detection system",
     version="1.0.0",
+    docs_url=None if _IS_PRODUCTION else "/docs",
+    redoc_url=None if _IS_PRODUCTION else "/redoc",
+    openapi_url=None if _IS_PRODUCTION else "/openapi.json",
     lifespan=lifespan,
 )
 
@@ -84,17 +92,25 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # Read allowed origins from environment. When unset, allow local loopback
 # origins on any port (plus "null" for file://) so the dashboard and local
 # dev servers connect seamlessly without exposing arbitrary remote origins.
-_raw_origins = os.getenv("ALLOWED_ORIGINS")
-if _raw_origins is not None:
+# chrome-extension:// origins are always allowed so the browser extension
+# can reach the backend regardless of its CRX extension ID.
+_raw_origins = settings.allowed_origins_raw
+if _raw_origins:
     _allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
-    _allow_origin_regex = None
+    # Still allow chrome-extension:// and loopback even when origins are set via env
+    _allow_origin_regex = r"^(chrome-extension://[a-z]{32}|https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?)$"
 else:
     _allowed_origins = [
         "http://localhost:8000",
         "http://127.0.0.1:8000",
         "null",
     ]
-    _allow_origin_regex = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
+    # Allow any chrome-extension:// ID, any loopback address+port, and file://
+    _allow_origin_regex = (
+        r"^(chrome-extension://[a-z]{32}"
+        r"|https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?"
+        r")$"
+    )
 
 app.add_middleware(
     CORSMiddleware,
@@ -102,7 +118,7 @@ app.add_middleware(
     allow_origin_regex=_allow_origin_regex,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS", "DELETE"],
-    allow_headers=["Content-Type", "Cache-Control", "Pragma"],
+    allow_headers=["Content-Type", "Cache-Control", "Pragma", "Authorization"],
 )
 
 
@@ -116,6 +132,15 @@ async def add_security_headers(request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+
+    # Force the browser to always revalidate dashboard HTML/JS/CSS so edits
+    # are visible immediately without a manual hard-refresh.
+    path = request.url.path
+    if path.startswith("/dashboard") and path.split("?")[0].endswith(
+        (".html", ".js", ".css", "/", "")
+    ):
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+
     return response
 
 
@@ -123,7 +148,11 @@ async def add_security_headers(request, call_next):
 # API routes
 # ---------------------------------------------------------------------------
 
-app.include_router(router, prefix="/api", tags=["URL Analysis"])
+# Version-prefixed API — /api/v1/
+# Legacy /api/ prefix also mounted for backwards compatibility with the
+# dashboard and extension that may still use the old paths during transition.
+app.include_router(router, prefix="/api/v1", tags=["URL Analysis v1"])
+app.include_router(router, prefix="/api", tags=["URL Analysis (legacy)"])
 
 
 # ---------------------------------------------------------------------------
@@ -143,11 +172,15 @@ app.mount(
 
 @app.get("/")
 def root():
-    return {
+    payload = {
         "message": "Malicious URL Detection API is running",
         "version": "1.0.0",
+        "environment": _APP_ENV,
         "dashboard": "/dashboard/",
     }
+    if not _IS_PRODUCTION:
+        payload["docs"] = "/docs"
+    return payload
 
 
 # ---------------------------------------------------------------------------
@@ -167,6 +200,11 @@ def health_check():
     model_version = MODEL_PACKAGE.get("version", "V7.4")
     return {
         "status": "healthy",
+        "environment": _APP_ENV,
+        "threat_intel": {
+            "google_safe_browsing_configured": settings.gsb_configured,
+            "urlhaus_enabled": settings.enable_urlhaus,
+        },
         "model": {
             "version": model_version,
             "type": "RandomForestClassifier",

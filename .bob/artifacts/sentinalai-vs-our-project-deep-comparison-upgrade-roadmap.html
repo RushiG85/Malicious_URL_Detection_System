@@ -1,0 +1,651 @@
+
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SentinalAI vs Our Project — Deep Comparison &amp; Upgrade Roadmap</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,"Segoe UI",system-ui,sans-serif;font-size:14px;line-height:1.6;background:#fff;color:#1f2328}
+  .page{max-width:800px;margin:0 auto;padding:32px 24px 48px}
+  h1{font-size:21px;font-weight:700;margin-bottom:4px}
+  .subtitle{font-size:13px;color:#57606a;margin-bottom:24px}
+  h2{font-size:15.5px;font-weight:700;color:#1f2328;margin:34px 0 10px;border-bottom:2px solid #e5e7eb;padding-bottom:6px}
+  h3{font-size:13px;font-weight:700;color:#3b82d4;margin:16px 0 5px;text-transform:uppercase;letter-spacing:.04em}
+  p{margin-bottom:7px}
+  .tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px}
+  .tag{padding:2px 10px;border-radius:12px;font-size:11.5px;font-weight:600}
+  .tag-blue{background:#dbeafe;color:#1d4ed8}
+  .tag-green{background:#dcfce7;color:#15803d}
+  .tag-purple{background:#f3e8ff;color:#7e22ce}
+  .tag-orange{background:#fff7ed;color:#9a3412}
+  .tag-red{background:#fee2e2;color:#991b1b}
+  table{width:100%;border-collapse:collapse;margin-bottom:14px;font-size:13px}
+  th{background:#f7f8fa;padding:7px 10px;text-align:left;font-weight:700;border:1px solid #e5e7eb;white-space:nowrap}
+  td{padding:7px 10px;border:1px solid #e5e7eb;vertical-align:top}
+  td.ours{background:#fffbeb}
+  td.theirs{background:#f0fdf4}
+  td.win{background:#dcfce7;color:#14532d;font-weight:600}
+  td.lose{background:#fee2e2;color:#7f1d1d}
+  td.tie{background:#f3f4f6;color:#374151}
+  .box{border:1px solid #e5e7eb;border-radius:6px;padding:12px 14px;margin-bottom:12px;font-size:13px}
+  .box-header{font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#57606a;margin-bottom:7px}
+  ul{padding-left:18px}
+  li{margin-bottom:3px}
+  .plus{color:#15803d}
+  .minus{color:#991b1b}
+  .neutral{color:#57606a}
+  code{font-family:"Consolas","Courier New",monospace;font-size:12px;background:#f3f4f6;padding:1px 5px;border-radius:3px}
+  .upgrade-card{border:1px solid #e5e7eb;border-radius:7px;overflow:hidden;margin-bottom:12px}
+  .upgrade-header{padding:9px 14px;font-weight:700;font-size:13px;border-bottom:1px solid #e5e7eb;display:flex;justify-content:space-between;align-items:center}
+  .upgrade-body{padding:10px 14px;font-size:13px}
+  .priority-high{background:#fff0f0;border-color:#fca5a5}
+  .priority-high .upgrade-header{background:#fee2e2;color:#991b1b}
+  .priority-med{background:#fffbeb;border-color:#fde68a}
+  .priority-med .upgrade-header{background:#fef9c3;color:#854d0e}
+  .priority-low{background:#f0fdf4;border-color:#86efac}
+  .priority-low .upgrade-header{background:#dcfce7;color:#14532d}
+  .pill{padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700}
+  .pill-high{background:#991b1b;color:#fff}
+  .pill-med{background:#854d0e;color:#fff}
+  .pill-low{background:#14532d;color:#fff}
+  .kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px}
+  .kpi{border:1px solid #e5e7eb;border-radius:6px;padding:12px;text-align:center}
+  .kpi .num{font-size:24px;font-weight:700}
+  .kpi .lbl{font-size:11.5px;color:#57606a;margin-top:2px}
+  .g{color:#15803d}.o{color:#9a3412}.b{color:#1d4ed8}.p{color:#7e22ce}
+  .score-bar{height:12px;border-radius:6px;background:#e5e7eb;overflow:hidden;margin-top:4px}
+  .score-fill{height:100%;border-radius:6px}
+  .verdict-row td:first-child{font-weight:600;white-space:nowrap}
+  footer{margin-top:40px;padding-top:14px;border-top:1px solid #e5e7eb;text-align:center;font-size:12px;color:#57606a}
+  .section-intro{font-size:13px;color:#57606a;margin-bottom:14px;border-left:3px solid #3b82d4;padding-left:10px}
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1>SentinalAI vs Our Project — Deep Technical Comparison</h1>
+<p class="subtitle">SentinalAI (Desktop/sentinelai-)  ↔  Our Current Workspace (Malicious_URL_Detection) · December 2026</p>
+
+<div class="tags">
+  <span class="tag tag-orange">Our Project</span>
+  <span class="tag tag-green">SentinalAI</span>
+  <span class="tag tag-blue">Side-by-Side Every Layer</span>
+  <span class="tag tag-purple">Upgrade Roadmap Included</span>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi"><div class="num b">41</div><div class="lbl">Our ML features</div></div>
+  <div class="kpi"><div class="num g">28</div><div class="lbl">SentinalAI features</div></div>
+  <div class="kpi"><div class="num b">RF V7.4</div><div class="lbl">Our active model</div></div>
+  <div class="kpi"><div class="num g">XGBoost / RF</div><div class="lbl">SentinalAI model</div></div>
+</div>
+
+
+<h2>1. ML Model Architecture</h2>
+<p class="section-intro">The core pattern-recognition engine — what model is trained, on what features, with what pipeline.</p>
+
+<table>
+  <tr>
+    <th style="width:28%">Aspect</th>
+    <th style="width:36%">Our Project (workspace)</th>
+    <th style="width:36%">SentinalAI</th>
+  </tr>
+  <tr>
+    <td><strong>Active model</strong></td>
+    <td class="ours">Random Forest V7.4<br /><small>pre-trained, joblib artifact</small></td>
+    <td class="theirs">XGBoost (selected by auto-benchmark); RF as backup<br /><small>auto-selected by holdout F1 + ROC-AUC</small></td>
+  </tr>
+  <tr>
+    <td><strong>Feature count</strong></td>
+    <td class="ours"><strong>41 features</strong> — richer set covering more signals</td>
+    <td class="theirs"><strong>28 features</strong> — tighter, well-documented set</td>
+  </tr>
+  <tr>
+    <td><strong>Feature coverage</strong></td>
+    <td class="ours">hostname_length, path_depth, domain_entropy, path_entropy, keyword_ratio, hyphen_ratio, digit_ratio, brand_impersonation, punycode, suspicious_domain_structure, repeated_domain_chars, label_count, max_label_len…</td>
+    <td class="theirs">url_length, hostname_entropy, path_entropy, digit_ratio, is_ip_literal, subdomain_count, is_suspicious_tld, has_punycode, is_https, is_url_shortener, suspicious_keyword_count, has_brand_impersonation, nonstandard_port, double_slash_redirect</td>
+  </tr>
+  <tr>
+    <td><strong>Key features ours have, theirs don't</strong></td>
+    <td class="win">domain_hyphen_ratio, domain_digit_ratio, path_keyword_ratio, path_depth, repeated_domain_characters, hostname_label_count, max_hostname_label_length, is_long_hostname, domain_letter_count, is_long_path</td>
+    <td></td>
+  </tr>
+  <tr>
+    <td><strong>Key features theirs have, ours don't</strong></td>
+    <td></td>
+    <td class="win"><code>is_https</code> as explicit feature, <code>slash_count</code>, <code>underscore_count</code>, <code>percent_count</code>, <code>query_param_count</code>, <code>tld_length</code>, <code>digit_count</code> (raw)</td>
+  </tr>
+  <tr>
+    <td><strong>SHAP explainability</strong></td>
+    <td class="ours">shap.TreeExplainer → RF importances fallback; works but RF SHAP is slower</td>
+    <td class="theirs win">XGBoost native pred_contribs (fastest exact TreeSHAP) → shap.TreeExplainer → RF → fallback chain; model_name passed so correct branch fires</td>
+  </tr>
+  <tr>
+    <td><strong>Model confidence</strong></td>
+    <td class="ours">Not in ML output; confidence comes from compute_confidence_assessment() separately</td>
+    <td class="theirs win"><code>model_confidence = max(prob, 1-prob)</code> returned directly by MLService — cleaner API</td>
+  </tr>
+  <tr>
+    <td><strong>Training pipeline</strong></td>
+    <td class="ours">train_model_v7_4.py — single RF with custom tuning; benchmark_models.py separate</td>
+    <td class="theirs win">train.py — trains all 4 models (LR, DT, RF, XGBoost) in one pass; selects best by F1+AUC+FPR; saves calibrated thresholds + background_sample for SHAP</td>
+  </tr>
+  <tr>
+    <td><strong>Domain-grouped splitting</strong></td>
+    <td class="ours">Validation split in training script — no explicit domain grouping</td>
+    <td class="theirs win">preprocessing.py: GroupShuffleSplit by registered_domain; zero leakage assertion in code (train_domains.isdisjoint(test_domains))</td>
+  </tr>
+  <tr>
+    <td><strong>Feature schema file</strong></td>
+    <td class="ours">feature_names list in model .pkl only</td>
+    <td class="theirs win">feature_schema.json (name, description, type per feature) — zero training/serving skew guaranteed by re-exporting from ml/ into backend/app/ml/</td>
+  </tr>
+  <tr>
+    <td><strong>SHAP background sample in artifact</strong></td>
+    <td class="ours">Not saved — SHAP explainer recomputes each call</td>
+    <td class="theirs win">background_sample (100 rows from X_train) saved in .joblib for SHAP reference distribution; more stable attributions</td>
+  </tr>
+</table>
+
+
+<h2>2. Detection Logic — Rule Engine vs Risk Engine</h2>
+<p class="section-intro">How raw ML probability + signals are turned into a final verdict and score.</p>
+
+<table>
+  <tr>
+    <th style="width:28%">Aspect</th>
+    <th>Our Project</th>
+    <th>SentinalAI</th>
+  </tr>
+  <tr>
+    <td><strong>Risk formula</strong></td>
+    <td class="ours">classify_url() 10-step rule tree + calculate_risk_score() weighted ML/sec blend — implicit weights</td>
+    <td class="theirs win">Explicit documented formula: <code>R = 0.50·M + 0.30·T + 0.20·D</code><br />Weights stored in config.py, overridable via env vars</td>
+  </tr>
+  <tr>
+    <td><strong>Score bands</strong></td>
+    <td class="ours">0–49 SAFE, 50–84 SUSPICIOUS, 85–100 MALICIOUS</td>
+    <td class="theirs">0–29 SAFE, 30–69 SUSPICIOUS, 70–100 UNSAFE<br /><small>Also has INCONCLUSIVE as proper verdict</small></td>
+  </tr>
+  <tr>
+    <td><strong>Verdict labels</strong></td>
+    <td class="ours">SAFE / SUSPICIOUS / MALICIOUS / INCONCLUSIVE</td>
+    <td class="theirs">SAFE / SUSPICIOUS / UNSAFE / INCONCLUSIVE<br /><small>"UNSAFE" instead of "MALICIOUS" — less alarming UX</small></td>
+  </tr>
+  <tr>
+    <td><strong>INCONCLUSIVE trigger</strong></td>
+    <td class="ours">confidence_assessment module — uncertain band + low security evidence</td>
+    <td class="theirs win">Multiple triggers: (a) ML prob 0.35–0.65 AND domain_indicator &lt;45, (b) unverifiable TLD without overt attack signal, (c) ML engine unavailable — formally coded in assess_risk()</td>
+  </tr>
+  <tr>
+    <td><strong>Threat intel weight</strong></td>
+    <td class="ours">GSB + URLhaus: verdict can override ML but not via weighted formula — if flagged → MALICIOUS override</td>
+    <td class="theirs win">Threat score T is a numeric component in the weighted formula; confirmed_malicious=True still hard-overrides to UNSAFE + floor score 90</td>
+  </tr>
+  <tr>
+    <td><strong>Domain indicator risk D</strong></td>
+    <td class="ours">security_evidence score (0–20 raw) — many individual rules, capped to 20</td>
+    <td class="theirs win">compute_url_domain_indicator_risk() → 0–100 score with explicit point values per signal (IP=35, brand=30, punycode=25, @ =25…) — directly comparable to M and T</td>
+  </tr>
+  <tr>
+    <td><strong>Trusted domain bypass</strong></td>
+    <td class="ours win">Yes — data/trusted_domains.txt (400+ entries), hosting-platform cap, cross-domain redirect detection, registered-domain PSL matching</td>
+    <td class="theirs">Not present — relies on ML + threat feeds to handle legitimacy</td>
+  </tr>
+  <tr>
+    <td><strong>javascript:/data: hard block</strong></td>
+    <td class="ours win">Yes — unconditional MALICIOUS for these schemes</td>
+    <td class="theirs">Only blocked if features fire (keyword_count etc.); no explicit scheme hard-block</td>
+  </tr>
+  <tr>
+    <td><strong>Hosting platform cap</strong></td>
+    <td class="ours win">Firebase, Vercel, Netlify, Replit, etc. capped at SUSPICIOUS (can't auto-escalate to MALICIOUS)</td>
+    <td class="theirs">Not present</td>
+  </tr>
+  <tr>
+    <td><strong>DGA entropy + vowel rule</strong></td>
+    <td class="ours win">Yes — entropy ≥ 3.8 AND vowel_ratio &lt; 0.25 → +3 security score</td>
+    <td class="theirs">Not present — relies on hostname_entropy feature in ML model</td>
+  </tr>
+  <tr>
+    <td><strong>C2 beacon path detection</strong></td>
+    <td class="ours win">Yes — gate.php, panel.php, /checkin etc. + id=/uid= params → +3 security score</td>
+    <td class="theirs">Not present</td>
+  </tr>
+  <tr>
+    <td><strong>Injection pattern scanner</strong></td>
+    <td class="ours win">Yes — SQL injection, path traversal, command injection patterns → +3/+4 score</td>
+    <td class="theirs">Not present</td>
+  </tr>
+  <tr>
+    <td><strong>HTTPS as a "safe" signal</strong></td>
+    <td class="ours win">Not treated as proof of safety — correctly neutral</td>
+    <td class="theirs win">Explicit feature <code>is_https=0.0</code> adds +10 domain risk (HTTP gets penalised) — honest signal without claiming safety</td>
+  </tr>
+  <tr>
+    <td><strong>Rate limiting</strong></td>
+    <td class="ours">slowapi/limiter middleware</td>
+    <td class="theirs">Custom sliding-window per-IP deque in analyze router (more explicit)</td>
+  </tr>
+</table>
+
+
+<h2>3. Threat Intelligence</h2>
+
+<table>
+  <tr>
+    <th style="width:28%">Aspect</th>
+    <th>Our Project</th>
+    <th>SentinalAI</th>
+  </tr>
+  <tr>
+    <td><strong>Google Safe Browsing</strong></td>
+    <td class="ours win">Yes (v4 API, 5-min cache)</td>
+    <td class="theirs">Not integrated — only URLhaus</td>
+  </tr>
+  <tr>
+    <td><strong>URLhaus</strong></td>
+    <td class="ours">Yes (always-on HTTP POST, 5-min cache)</td>
+    <td class="theirs win">Yes — but feature-flagged (ENABLE_LIVE_THREAT_FEEDS=false default); returns UNKNOWN rather than assumed clean when disabled</td>
+  </tr>
+  <tr>
+    <td><strong>WHOIS domain age</strong></td>
+    <td class="ours win">Yes (python-whois, 30-min cache)</td>
+    <td class="theirs">Not present — RDAP used for age in domain intel, not threat scoring</td>
+  </tr>
+  <tr>
+    <td><strong>URL unshortening</strong></td>
+    <td class="ours win">Yes (HEAD-only, 5 hops, 10-min cache)</td>
+    <td class="theirs">Not present</td>
+  </tr>
+  <tr>
+    <td><strong>Offline / degraded mode</strong></td>
+    <td class="ours">Network failures → silent skip; still returns verdict</td>
+    <td class="theirs win">Explicitly returns match_status="unknown" + threat_risk_score=None → INCONCLUSIVE logic can fire; "absence from feed ≠ safe"</td>
+  </tr>
+  <tr>
+    <td><strong>Threat cache storage</strong></td>
+    <td class="ours">In-memory Python dicts</td>
+    <td class="theirs win">MongoDB threat_intelligence collection (or LocalDB JSON fallback) with TTL, source, and status per indicator — survives restarts</td>
+  </tr>
+  <tr>
+    <td><strong>Vetted test indicators</strong></td>
+    <td class="ours">testsafebrowsing.appspot.com in URLhaus check</td>
+    <td class="theirs win">Dedicated VETTED_THREAT_INDICATORS dict with source + category metadata; phish-test.sentinelai.invalid, malware-test.sentinelai.invalid for safe testing</td>
+  </tr>
+</table>
+
+
+<h2>4. Domain Intelligence (RDAP / DNS / TLS)</h2>
+
+<table>
+  <tr>
+    <th style="width:28%">Aspect</th>
+    <th>Our Project</th>
+    <th>SentinalAI</th>
+  </tr>
+  <tr>
+    <td><strong>DNS lookup</strong></td>
+    <td class="ours">socket.getaddrinfo — synchronous</td>
+    <td class="theirs win">asyncio.to_thread(blocking_dns) — non-blocking; runs concurrently with TLS + RDAP via asyncio.gather</td>
+  </tr>
+  <tr>
+    <td><strong>TLS certificate</strong></td>
+    <td class="ours">ssl + socket — synchronous</td>
+    <td class="theirs win">asyncio.to_thread(blocking_tls) — non-blocking; concurrent</td>
+  </tr>
+  <tr>
+    <td><strong>RDAP</strong></td>
+    <td class="ours">httpx.Client (sync) + 30-min dict cache</td>
+    <td class="theirs win">async httpx.AsyncClient — non-blocking; config-flagged (ENABLE_LIVE_DOMAIN_INTEL=true); skips for IP literals</td>
+  </tr>
+  <tr>
+    <td><strong>Concurrency</strong></td>
+    <td class="ours">All 3 run synchronously in sequence</td>
+    <td class="theirs win">All 3 run truly concurrently (asyncio.gather) → ~3× faster total latency</td>
+  </tr>
+  <tr>
+    <td><strong>D-score from intel</strong></td>
+    <td class="ours">domain_intel is display-only; doesn't feed verdict</td>
+    <td class="theirs win">compute_url_domain_indicator_risk() uses features to build D score which directly enters R = 0.5M + 0.3T + 0.2D formula</td>
+  </tr>
+</table>
+
+
+<h2>5. Database &amp; Storage</h2>
+
+<table>
+  <tr>
+    <th style="width:28%">Aspect</th>
+    <th>Our Project</th>
+    <th>SentinalAI</th>
+  </tr>
+  <tr>
+    <td><strong>Storage engine</strong></td>
+    <td class="ours">SQLite (scan_history.db) — simple, local, single-file</td>
+    <td class="theirs win">MongoDB primary → local JSON fallback (auto-detected at startup) — survives no Mongo install</td>
+  </tr>
+  <tr>
+    <td><strong>Collections / Tables</strong></td>
+    <td class="ours">scan_history, user_feedback, users, user_preferences</td>
+    <td class="theirs win">users, user_preferences, scans, ephemeral_scans, threat_intelligence, feedback (6 collections)</td>
+  </tr>
+  <tr>
+    <td><strong>Ephemeral scan cache</strong></td>
+    <td class="ours">Not present — all scans persisted to scan_history unless save_to_history=false</td>
+    <td class="theirs win">ephemeral_scans collection: short-lived cache for View Full Analysis + PDF without polluting history; privacy-first design</td>
+  </tr>
+  <tr>
+    <td><strong>Scan history privacy</strong></td>
+    <td class="ours">Saved by default (opt-out via save_to_history=false parameter)</td>
+    <td class="theirs win">OFF by default (save_history preference in UserPreferences); only persisted when user explicitly opts in; query strings + fragments stripped</td>
+  </tr>
+  <tr>
+    <td><strong>Persistence</strong></td>
+    <td class="ours">Auto-prune at 10,000 rows; indexes on scanned_at, status, url</td>
+    <td class="theirs win">MongoDB compound indexes (user_id+created_at, domain+created_at, source+indicator, status+expires_at); threat feed entries have TTL-based expiry</td>
+  </tr>
+  <tr>
+    <td><strong>Scan ID format</strong></td>
+    <td class="ours">Auto-increment integer</td>
+    <td class="theirs win"><code>scan_{uuid4.hex[:12]}</code> — collision-free, opaque, URL-safe</td>
+  </tr>
+</table>
+
+
+<h2>6. Backend API Design</h2>
+
+<table>
+  <tr>
+    <th style="width:28%">Aspect</th>
+    <th>Our Project</th>
+    <th>SentinalAI</th>
+  </tr>
+  <tr>
+    <td><strong>API version prefix</strong></td>
+    <td class="ours">/api/ (no versioning)</td>
+    <td class="theirs win">/api/v1/ — explicit versioning; allows v2 without breaking clients</td>
+  </tr>
+  <tr>
+    <td><strong>Pydantic schemas</strong></td>
+    <td class="ours">Inline request/response models in routes.py</td>
+    <td class="theirs win">Dedicated schemas/models.py with Literal types (VerdictType), nested models (FeatureContribution, ExplanationPayload, AnalyzeResponse) — fully typed</td>
+  </tr>
+  <tr>
+    <td><strong>GET /analyze/{scan_id}</strong></td>
+    <td class="ours">Not present — only POST, then GET /history/{id}/report for PDF</td>
+    <td class="theirs win">GET /api/v1/analyze/{scan_id} — re-fetches from ephemeral cache, re-runs SHAP/domain intel if missing; enables "View Full Analysis" deferred loading</td>
+  </tr>
+  <tr>
+    <td><strong>Docs in production</strong></td>
+    <td class="ours">Always exposed (/docs, /redoc)</td>
+    <td class="theirs win">Auto-disabled when APP_ENV=production — docs_url=None, redoc_url=None, openapi_url=None</td>
+  </tr>
+  <tr>
+    <td><strong>Security headers</strong></td>
+    <td class="ours">Not present — CORS only</td>
+    <td class="theirs win">add_security_headers middleware: X-Content-Type-Options, X-Frame-Options, Referrer-Policy on every response</td>
+  </tr>
+  <tr>
+    <td><strong>CORS extension support</strong></td>
+    <td class="ours">Regex for loopback + null origin</td>
+    <td class="theirs win"><code>allow_origin_regex=r"^chrome-extension://.*"</code> — explicitly allows all extension origins without hardcoding CRX IDs</td>
+  </tr>
+  <tr>
+    <td><strong>Dashboard served by API</strong></td>
+    <td class="ours">Separate static /dashboard folder (open from filesystem)</td>
+    <td class="theirs win">dashboard_ui router serves /dashboard directly from FastAPI — single server, no CORS issues</td>
+  </tr>
+  <tr>
+    <td><strong>Environment config</strong></td>
+    <td class="ours">os.getenv scattered across files</td>
+    <td class="theirs win">config.py Settings dataclass with dotenv + all weights/flags/paths in one place</td>
+  </tr>
+</table>
+
+
+<h2>7. Browser Extension</h2>
+
+<table>
+  <tr>
+    <th style="width:28%">Aspect</th>
+    <th>Our Project</th>
+    <th>SentinalAI</th>
+  </tr>
+  <tr>
+    <td><strong>Extension icons</strong></td>
+    <td class="ours">Not present in manifest</td>
+    <td class="theirs win">16/48/128px PNG icons in assets/icons/ — proper toolbar branding</td>
+  </tr>
+  <tr>
+    <td><strong>Script helper modules</strong></td>
+    <td class="ours">i18n.js only</td>
+    <td class="theirs win">api.js (8001→8000 fallback, shared fetch), storage.js (chrome.storage.local wrapper), url-utils.js, i18n.js — 4 reusable modules</td>
+  </tr>
+  <tr>
+    <td><strong>Link hover tooltip</strong></td>
+    <td class="ours">content/link-hover.js — present but simple</td>
+    <td class="theirs win">Isolated Shadow DOM tooltip (no host-page style conflicts); skips scan history (privacy); pre-click only</td>
+  </tr>
+  <tr>
+    <td><strong>Options page features</strong></td>
+    <td class="ours">Basic settings UI</td>
+    <td class="theirs win">KPI cards, Verdict Distribution Donut chart, Risk Score Trend Line, Top Domains bar chart, SHAP/Domain detail modal — full activity dashboard in options.html</td>
+  </tr>
+  <tr>
+    <td><strong>Auto-scan triggers</strong></td>
+    <td class="ours">webNavigation.onCommitted</td>
+    <td class="theirs win">webNavigation.onCommitted + onHistoryStateUpdated (SPA routing) + tabs.onUpdated (slow loads); loopback URLs automatically exempted</td>
+  </tr>
+</table>
+
+
+<h2>8. PDF Report Generation</h2>
+
+<table>
+  <tr>
+    <th style="width:28%">Aspect</th>
+    <th>Our Project</th>
+    <th>SentinalAI</th>
+  </tr>
+  <tr>
+    <td><strong>Method</strong></td>
+    <td class="ours">Pure Python PDF 1.4 (no external lib)</td>
+    <td class="theirs win">Matplotlib PdfPages (embedded charts) with pure-Python fallback if Matplotlib unavailable</td>
+  </tr>
+  <tr>
+    <td><strong>Visual charts in PDF</strong></td>
+    <td class="ours">Text-only score bars drawn with PDF rectangle commands</td>
+    <td class="theirs win">Actual Matplotlib bar chart (Risk Score Breakdown) + TreeSHAP diverging bar chart embedded as images — visual, presentation-quality</td>
+  </tr>
+  <tr>
+    <td><strong>Sections</strong></td>
+    <td class="ours">Overview, Risk bars, Detection Reasons, Threat Intel, XAI top features (5 sections)</td>
+    <td class="theirs">Overview, Risk Score Breakdown chart, Explainable AI chart, Detection Reasons, Threat Intel, Domain Intel (6 sections)</td>
+  </tr>
+  <tr>
+    <td><strong>Served as</strong></td>
+    <td class="ours">GET /api/history/{id}/report — attachment only</td>
+    <td class="theirs win">GET /api/v1/analyze/{id}/report?download=true/false — inline or attachment; re-enriches data on-the-fly if missing SHAP/domain intel</td>
+  </tr>
+</table>
+
+
+<h2>9. Authentication &amp; User Preferences</h2>
+
+<table>
+  <tr>
+    <th style="width:28%">Aspect</th>
+    <th>Our Project</th>
+    <th>SentinalAI</th>
+  </tr>
+  <tr>
+    <td><strong>Password hashing</strong></td>
+    <td class="ours">bcrypt (passlib)</td>
+    <td class="theirs win">Argon2 (argon2-cffi) — OWASP-recommended, more resistant to GPU cracking</td>
+  </tr>
+  <tr>
+    <td><strong>JWT expiry</strong></td>
+    <td class="ours">Static; env var not documented</td>
+    <td class="theirs win">ACCESS_TOKEN_EXPIRE_MINUTES env var (default 1440 = 24h) — explicit and configurable</td>
+  </tr>
+  <tr>
+    <td><strong>Optional auth</strong></td>
+    <td class="ours">get_required_user only — all history/pref endpoints require login</td>
+    <td class="theirs win">get_optional_user() — analyze works without JWT; history saved when user logged in + preference opt-in; anonymous sessions supported</td>
+  </tr>
+  <tr>
+    <td><strong>User preferences</strong></td>
+    <td class="ours">language, auto_scan, block_malicious, link_hover_preview, save_history</td>
+    <td class="theirs win">automatic_analysis, warnings, explainable_ai, domain_intelligence, scan_history, retention_days — more granular per-feature control</td>
+  </tr>
+  <tr>
+    <td><strong>Password min length</strong></td>
+    <td class="ours">6 characters</td>
+    <td class="theirs win">8 characters (more secure default)</td>
+  </tr>
+</table>
+
+
+<h2>10. Quick Scorecard</h2>
+
+<table>
+  <tr><th>Category</th><th>Our Project</th><th>SentinalAI</th><th>Winner</th></tr>
+  <tr class="verdict-row"><td>Feature richness (count)</td><td>41 features</td><td>28 features</td><td class="win">Ours</td></tr>
+  <tr class="verdict-row"><td>Feature design (clean/documented)</td><td>Mixed naming, spread across files</td><td>Single source of truth, schema file</td><td class="win">SentinalAI</td></tr>
+  <tr class="verdict-row"><td>Model selection (automated)</td><td>Manual single RF</td><td>Auto-benchmark 4 models</td><td class="win">SentinalAI</td></tr>
+  <tr class="verdict-row"><td>SHAP quality</td><td>RF-only fallback</td><td>XGBoost native + shap + RF + fallback chain</td><td class="win">SentinalAI</td></tr>
+  <tr class="verdict-row"><td>Domain-grouped splits (leakage prevention)</td><td>Not present</td><td>GroupShuffleSplit + assertion</td><td class="win">SentinalAI</td></tr>
+  <tr class="verdict-row"><td>Detection depth (rules)</td><td>DGA, C2, injection, javascript/data, trusted domains, hosting cap</td><td>Weighted formula only, no extra rules</td><td class="win">Ours</td></tr>
+  <tr class="verdict-row"><td>Threat intelligence coverage</td><td>GSB + URLhaus + WHOIS + unshortener</td><td>URLhaus only (feature-flagged)</td><td class="win">Ours</td></tr>
+  <tr class="verdict-row"><td>Threat cache persistence</td><td>In-memory</td><td>MongoDB/LocalDB with TTL</td><td class="win">SentinalAI</td></tr>
+  <tr class="verdict-row"><td>Domain intel concurrency</td><td>Sequential</td><td>asyncio.gather (3× faster)</td><td class="win">SentinalAI</td></tr>
+  <tr class="verdict-row"><td>Risk formula transparency</td><td>Implicit rule tree</td><td>Documented R=0.5M+0.3T+0.2D</td><td class="win">SentinalAI</td></tr>
+  <tr class="verdict-row"><td>INCONCLUSIVE logic</td><td>Confidence module (separate)</td><td>Formally coded in assess_risk()</td><td class="win">SentinalAI</td></tr>
+  <tr class="verdict-row"><td>Database reliability</td><td>SQLite (fine for single user)</td><td>MongoDB + JSON fallback</td><td class="win">SentinalAI</td></tr>
+  <tr class="verdict-row"><td>Privacy (scan history default)</td><td>Opt-out</td><td>Opt-in (OFF by default)</td><td class="win">SentinalAI</td></tr>
+  <tr class="verdict-row"><td>Production hardening</td><td>Basic</td><td>Docs off in prod, security headers, CORS extension regex</td><td class="win">SentinalAI</td></tr>
+  <tr class="verdict-row"><td>PDF report quality</td><td>Text-only bars</td><td>Matplotlib charts embedded</td><td class="win">SentinalAI</td></tr>
+  <tr class="verdict-row"><td>Extension SVG activity graphs</td><td>Not present</td><td>Donut + line + bar in options.html</td><td class="win">SentinalAI</td></tr>
+  <tr class="verdict-row"><td>Trusted domain safeguard</td><td>400+ entries, PSL matching, hosting cap</td><td>Not present</td><td class="win">Ours</td></tr>
+  <tr class="verdict-row"><td>DGA/C2/injection detection</td><td>Yes</td><td>No</td><td class="win">Ours</td></tr>
+  <tr class="verdict-row"><td>Google Safe Browsing</td><td>Yes</td><td>No</td><td class="win">Ours</td></tr>
+  <tr class="verdict-row"><td>WHOIS + URL unshortening</td><td>Yes</td><td>No</td><td class="win">Ours</td></tr>
+  <tr class="verdict-row"><td>API versioning (/api/v1)</td><td>No</td><td>Yes</td><td class="win">SentinalAI</td></tr>
+  <tr class="verdict-row"><td>Deferred GET /analyze/{scan_id}</td><td>No</td><td>Yes</td><td class="win">SentinalAI</td></tr>
+  <tr class="verdict-row"><td>Config centralisation</td><td>Scattered os.getenv</td><td>Settings dataclass + dotenv</td><td class="win">SentinalAI</td></tr>
+  <tr class="verdict-row"><td>Password hashing</td><td>bcrypt</td><td>Argon2 (stronger)</td><td class="win">SentinalAI</td></tr>
+</table>
+
+
+<h2>11. Upgrade Roadmap — What To Add (Prioritised)</h2>
+<p class="section-intro">These are concrete, actionable improvements we can adopt directly from SentinalAI's design into our workspace.</p>
+
+<div class="upgrade-card priority-high">
+  <div class="upgrade-header">🔴 HIGH PRIORITY — Core Accuracy &amp; Architecture <span class="pill pill-high">DO FIRST</span></div>
+  <div class="upgrade-body">
+    <ul>
+      <li class="plus"><strong>Domain-grouped splitting in training</strong> (preprocessing.py pattern): Replace current train split with <code>GroupShuffleSplit</code> by registered_domain + add zero-leakage assertion → prevents inflated accuracy from same-domain URLs in train and test.</li>
+      <li class="plus"><strong>Automated 4-model benchmark in training</strong> (train.py pattern): Extend train_model_v7_4.py to auto-train LR + DT + RF + XGBoost and select best by F1+AUC+FPR, not accuracy. Save calibrated_thresholds and background_sample to .pkl.</li>
+      <li class="plus"><strong>Explicit R = 0.50·M + 0.30·T + 0.20·D weighted formula</strong>: Replace the implicit classify_url() 10-step tree with a transparent weighted formula. ML=50%, threat=30%, domain=20%. Store weights in config.py as env-overridable floats.</li>
+      <li class="plus"><strong>Domain indicator risk as a true 0–100 D-score</strong>: Convert calculate_security_evidence() output (0–20) to a 0–100 D-score with cleaner point values per signal (IP=35, brand=30, etc.) matching SentinalAI's design.</li>
+      <li class="plus"><strong>Config dataclass + .env</strong>: Replace scattered <code>os.getenv()</code> across main.py, predictor.py, threat_intel.py with a single <code>Settings</code> frozen dataclass loaded from .env — reduces bugs, enables feature flags (ENABLE_LIVE_THREAT_FEEDS, ENABLE_LIVE_DOMAIN_INTEL).</li>
+      <li class="plus"><strong>API versioning</strong>: Add /api/v1/ prefix to all routes; keeps backwards compat and enables future /api/v2/ without breaking extension or dashboard.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="upgrade-card priority-high">
+  <div class="upgrade-header">🔴 HIGH PRIORITY — SHAP &amp; XAI Quality <span class="pill pill-high">DO FIRST</span></div>
+  <div class="upgrade-body">
+    <ul>
+      <li class="plus"><strong>XGBoost native pred_contribs branch</strong>: Add the XGBoost-specific <code>booster.predict(dmat, pred_contribs=True)</code> path in explainer.py before the shap fallback — 10–50× faster exact TreeSHAP when model is XGBoost.</li>
+      <li class="plus"><strong>Save background_sample in model artifact</strong>: Save 100 X_train rows into the .pkl as <code>background_sample</code> → used by shap.TreeExplainer for reference distribution → more stable, accurate SHAP values.</li>
+      <li class="plus"><strong>model_name in SHAP result</strong>: Return model_name in explanation payload so front-end can display which algorithm generated the attributions.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="upgrade-card priority-med">
+  <div class="upgrade-header">🟡 MEDIUM PRIORITY — Storage, Privacy &amp; Security <span class="pill pill-med">NEXT</span></div>
+  <div class="upgrade-body">
+    <ul>
+      <li class="plus"><strong>Ephemeral scan cache</strong>: Add a short-lived in-memory (or separate SQLite table) ephemeral_scans store separate from permanent history. Enables "View Full Analysis" deferred loading + PDF without saving junk to history.</li>
+      <li class="plus"><strong>Scan history OFF by default</strong>: Change default from opt-out to opt-in. Only save to scan_history when user explicitly enables the preference. Query strings + fragments already stripped — just flip the default.</li>
+      <li class="plus"><strong>UUID scan IDs</strong>: Replace auto-increment integer IDs with <code>scan_{uuid4().hex[:12]}</code> — opaque, URL-safe, no enumeration attacks.</li>
+      <li class="plus"><strong>Argon2 password hashing</strong>: Swap bcrypt for argon2-cffi in auth_service.py — better resistance to GPU/ASIC cracking, OWASP recommended. Install: <code>pip install argon2-cffi</code>.</li>
+      <li class="plus"><strong>Security headers middleware</strong>: Add a FastAPI middleware that sets <code>X-Content-Type-Options: nosniff</code>, <code>X-Frame-Options: SAMEORIGIN</code>, <code>Referrer-Policy: no-referrer</code> on every response — 5 lines of code.</li>
+      <li class="plus"><strong>Hide /docs in production</strong>: Wrap docs_url/redoc_url/openapi_url with <code>None if APP_ENV == "production"</code> in app factory.</li>
+      <li class="plus"><strong>chrome-extension:// CORS regex</strong>: Add <code>allow_origin_regex=r"^chrome-extension://.*"</code> to CORSMiddleware — covers any CRX ID without hardcoding, future-proof.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="upgrade-card priority-med">
+  <div class="upgrade-header">🟡 MEDIUM PRIORITY — Domain Intel &amp; Threat Intel <span class="pill pill-med">NEXT</span></div>
+  <div class="upgrade-body">
+    <ul>
+      <li class="plus"><strong>Async domain intel</strong>: Convert domain_intel.py to use <code>asyncio.to_thread</code> for DNS/TLS + native async for RDAP — run all 3 with <code>asyncio.gather()</code> instead of sequential blocking calls. Cuts latency from ~3×timeout to ~1×timeout.</li>
+      <li class="plus"><strong>Persist threat cache to DB</strong>: Move the in-memory URLhaus/GSB cache dicts to a threat_intelligence table in SQLite — survives restarts, enables TTL-based expiry queries.</li>
+      <li class="plus"><strong>Feature-flag live threat feeds</strong>: Add <code>ENABLE_LIVE_THREAT_FEEDS</code> env var (default=true for us since we have GSB). When false, return match_status="unknown" explicitly rather than silently returning no data — feeds the INCONCLUSIVE logic correctly.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="upgrade-card priority-low">
+  <div class="upgrade-header">🟢 LOW PRIORITY — Extension &amp; PDF Polish <span class="pill pill-low">LATER</span></div>
+  <div class="upgrade-body">
+    <ul>
+      <li class="plus"><strong>Extension icon assets</strong>: Add proper 16/48/128px PNG icons to extension/assets/icons/ — currently the toolbar shows a default icon.</li>
+      <li class="plus"><strong>storage.js helper</strong>: Create a shared extension/scripts/storage.js wrapping chrome.storage.local.get/set — removes repeated boilerplate across popup.js, background.js, options.js.</li>
+      <li class="plus"><strong>api.js shared fetch helper</strong>: Create extension/scripts/api.js with port-fallback (8001→8000) and standard error handling — avoids duplicating fetch logic in popup.js and service-worker.js.</li>
+      <li class="plus"><strong>Matplotlib PDF charts</strong>: Add reportlab or matplotlib to requirements.txt; upgrade pdf_report.py to embed a real bar chart for Risk Score Breakdown and a diverging bar chart for SHAP attributions — much more visually impressive for demos.</li>
+      <li class="plus"><strong>GET /api/analyze/{scan_id}</strong>: Add a deferred enrichment endpoint that re-fetches from ephemeral cache and re-computes SHAP/domain intel on demand — enables the "View Full Analysis" button to show richer data without slowing the initial scan.</li>
+      <li class="plus"><strong>options.html SVG activity graphs</strong>: Add Verdict Distribution (donut SVG) + Risk Score Trend (line/area SVG) + Top Domains (bar SVG) to the extension options page — SentinalAI's most visually impressive feature.</li>
+      <li class="plus"><strong>SPA navigation scanning (onHistoryStateUpdated)</strong>: Add webNavigation.onHistoryStateUpdated handler to background.js to catch React/Vue/Angular route changes — currently only onCommitted fires for SPA navigations.</li>
+      <li class="plus"><strong>Shadow DOM link-hover tooltip</strong>: Upgrade content/link-hover.js to use attachShadow({mode:'closed'}) so tooltip styles never conflict with host-page CSS — especially important for heavily styled sites.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="box">
+  <div class="box-header">🎯 Summary: What SentinalAI does better (adopt these)</div>
+  <ul>
+    <li class="plus">Transparent weighted risk formula <code>R = 0.5M + 0.3T + 0.2D</code></li>
+    <li class="plus">Zero-leakage domain-grouped train/val/test splits</li>
+    <li class="plus">Auto-benchmark all 4 models → select best</li>
+    <li class="plus">XGBoost + native pred_contribs for fast exact SHAP</li>
+    <li class="plus">Persistent threat cache (MongoDB/LocalDB) with TTL</li>
+    <li class="plus">Async concurrent domain intel (3× faster)</li>
+    <li class="plus">Ephemeral scans separate from history (privacy-first)</li>
+    <li class="plus">Settings frozen dataclass + .env (config centralisation)</li>
+    <li class="plus">API versioning /api/v1/</li>
+    <li class="plus">Security headers on every response</li>
+    <li class="plus">Docs off in production</li>
+    <li class="plus">Argon2 password hashing</li>
+    <li class="plus">Matplotlib charts in PDF</li>
+    <li class="plus">SVG activity graphs in extension options</li>
+  </ul>
+</div>
+
+<div class="box">
+  <div class="box-header">🛡️ What we do better (keep these, they are real advantages)</div>
+  <ul>
+    <li class="plus">41 richer features vs 28 — more detection surface</li>
+    <li class="plus">Google Safe Browsing v4 integration (SentinalAI doesn't have this)</li>
+    <li class="plus">WHOIS domain age scoring</li>
+    <li class="plus">URL unshortening (5-hop HEAD-only)</li>
+    <li class="plus">Trusted domain safeguard with 400+ entries + hosting platform cap</li>
+    <li class="plus">DGA entropy + vowel-ratio rule (catches random-string domains)</li>
+    <li class="plus">C2 beacon path pattern detection (gate.php, /checkin etc.)</li>
+    <li class="plus">SQL injection + path traversal + command injection scanner</li>
+    <li class="plus">hard-block javascript: and data: schemes unconditionally</li>
+    <li class="plus">Cross-domain redirect detection (DEF-001)</li>
+  </ul>
+</div>
+
+<footer>Made with IBM Bob</footer>
+</div>
+</body>
+</html>

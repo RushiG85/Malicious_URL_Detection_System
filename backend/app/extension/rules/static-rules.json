@@ -1,0 +1,30 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/pages/warning.html?source=static_rule"
+      }
+    },
+    "condition": {
+      "urlFilter": "testsafebrowsing.appspot.com/s/phishing.html",
+      "resourceTypes": ["main_frame"]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 1,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/pages/warning.html?source=static_rule"
+      }
+    },
+    "condition": {
+      "urlFilter": "phish-test.sentinelai.invalid",
+      "resourceTypes": ["main_frame"]
+    }
+  }
+]

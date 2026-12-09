@@ -21,26 +21,47 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from backend.app.api.routers.admin import (
+    AddTrustedDomainRequest,
+    add_trusted_domain,
+    reload_trusted_domains_endpoint,
+    router as admin_router,
+)
+from backend.app.api.routers.auth import auth_router, prefs_router
+from backend.app.api.routers.feedback import (
+    FeedbackRequest,
+    router as feedback_router,
+    submit_feedback,
+)
+from backend.app.api.routers.history import (
+    delete_scan_history,
+    delete_single_scan,
+    download_scan_pdf_report,
+    router as history_router,
+    scan_history,
+    scan_statistics,
+)
+from backend.app.api.routers.system import get_model_metrics, router as system_router
 from backend.app.core.limiter import limiter
-from backend.app.database.db import (
-    clear_scan_history,
-    get_scan_history,
-    get_scan_statistics,
-    save_feedback,
-    save_scan,
+from backend.app.database.db import sanitize_url_for_storage, save_scan
+from backend.app.services.domain_intel import fetch_domain_intelligence_async
+from backend.app.services.explainer import (
+    compute_confidence_assessment,
+    compute_feature_explanation,
 )
 from backend.app.services.predictor import (
+    BACKGROUND_SAMPLE,
     DECISION_THRESHOLDS,
+    FEATURE_NAMES,
+    RF_MODEL,
     predict_url,
-    reload_trusted_domains,
-    TRUSTED_REGISTERED_DOMAINS,
-    _TRUSTED_DOMAINS_FILE,
 )
 from backend.app.services.threat_intel import (
     check_google_safe_browsing,
+    check_urlhaus,
     domain_age_risk,
     get_domain_age_days,
     resolve_short_url,
@@ -68,6 +89,22 @@ class URLRequest(BaseModel):
             "(password fields, cross-domain form actions, obfuscated JS, etc.). "
             "Adds ~1-3 seconds to the response time."
         ),
+    )
+    include_explanation: bool = Field(
+        default=False,
+        description="When true, compute per-feature Explainable AI attributions.",
+    )
+    include_domain_intel: bool = Field(
+        default=False,
+        description="When true, fetch live RDAP, DNS, and TLS certificate metadata.",
+    )
+    save_to_history: bool = Field(
+        default=True,
+        description="When false (e.g. link-hover previews), skip persisting to scan_history.",
+    )
+    allow_inconclusive: bool = Field(
+        default=True,
+        description="When true, borderline uncertain predictions return INCONCLUSIVE instead of assuming SAFE.",
     )
 
 
@@ -309,10 +346,19 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
 
         t0 = time.monotonic()
         # --- Step 2: Run ML prediction + threat-intel enrichment concurrently ---
-        ml_result, gsb_result, domain_age = await asyncio.gather(
+        # Domain intel now uses its own async gather (DNS+TLS+RDAP in parallel),
+        # so we await it directly instead of pushing it into the thread-pool.
+        domain_intel_coro = (
+            fetch_domain_intelligence_async(analysis_url)
+            if url_request.include_domain_intel
+            else asyncio.sleep(0, result=None)
+        )
+        ml_result, gsb_result, urlhaus_result, domain_age, domain_intel = await asyncio.gather(
             loop.run_in_executor(_io_executor, _cached_predict, analysis_url),
             loop.run_in_executor(_io_executor, check_google_safe_browsing, analysis_url),
+            loop.run_in_executor(_io_executor, check_urlhaus, analysis_url),
             loop.run_in_executor(_io_executor, get_domain_age_days, analysis_url),
+            domain_intel_coro,
         )
         elapsed_ms = round((time.monotonic() - t0) * 1000)
 
@@ -388,10 +434,18 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
             or features.get("has_data_scheme", 0)
         )
 
-        # --- Google Safe Browsing ---
+        # --- Google Safe Browsing & URLhaus ---
         gsb_flagged = gsb_result is not None and bool(gsb_result.get("matches"))
         if gsb_flagged:
             reasons.insert(0, "Google Safe Browsing: URL found in threat database")
+
+        urlhaus_flagged = bool(urlhaus_result and urlhaus_result.get("listed"))
+        if urlhaus_flagged:
+            source_name = urlhaus_result.get("source", "URLhaus")
+            threat_name = urlhaus_result.get("threat", "malicious")
+            reasons.insert(0, f"Threat feed match ({source_name}): {threat_name}")
+
+        confirmed_threat = gsb_flagged or urlhaus_flagged
 
         # --- URL shortener note ---
         if was_shortened:
@@ -400,7 +454,11 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
                 f"Short URL resolved to final destination: {resolved_url}",
             )
 
-        # --- Domain age ---
+        # --- Domain age (WHOIS or RDAP fallback) ---
+        if domain_age is None and isinstance(domain_intel, dict):
+            rdap_age = (domain_intel.get("rdap") or {}).get("domain_age_days")
+            if isinstance(rdap_age, int):
+                domain_age = rdap_age
         age_delta, age_reason = domain_age_risk(domain_age)
         if age_reason:
             reasons.append(age_reason)
@@ -452,8 +510,41 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
         )
         final_status = _normalize_status(final_decision.get("status", "UNKNOWN"))
         final_risk = _clamp_score(final_decision.get("risk_score", 0))
+        if confirmed_threat:
+            final_status = "MALICIOUS"
+            final_risk = max(final_risk, 92)
         final_safety = _safety_score(final_risk)
         decision_source = str(final_decision.get("decision_source", "Hybrid Analysis"))
+
+        confidence_info = compute_confidence_assessment(
+            ml_prob_percent=ml_probability,
+            security_evidence=security_evidence,
+            trusted_domain_override=bool(trusted_domain and trusted_domain_override and not confirmed_threat),
+            confirmed_threat=confirmed_threat,
+        )
+
+        if (
+            url_request.allow_inconclusive
+            and confidence_info["uncertain_prediction"]
+            and not confirmed_threat
+            and not (trusted_domain and trusted_domain_override)
+            and final_status != "MALICIOUS"
+        ):
+            final_status = "INCONCLUSIVE"
+            reasons.insert(
+                0,
+                "Model prediction falls in the uncertain band without strong deterministic indicators; marked INCONCLUSIVE rather than assuming safety.",
+            )
+
+        explanation = None
+        if url_request.include_explanation:
+            explanation = compute_feature_explanation(
+                model=RF_MODEL,
+                feature_names=FEATURE_NAMES,
+                feature_values=features,
+                prob_percent=ml_probability,
+                background_sample=BACKGROUND_SAMPLE,
+            )
 
         # Append a human-readable verdict sentence.
         if final_status == "MALICIOUS":
@@ -464,26 +555,47 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
             reasons.append(
                 "The URL requires caution but was not classified as confirmed malicious."
             )
+        elif final_status == "INCONCLUSIVE":
+            reasons.append(
+                "Automated signals are inconclusive; verify the destination before proceeding."
+            )
         elif final_status == "SAFE" and not reasons:
             reasons.append("No major malicious URL characteristics were detected.")
 
         # Final de-duplicate pass.
         reasons = list(dict.fromkeys(str(r) for r in reasons))
 
-        # Persist to scan history.
-        save_scan(
-            url=rule_result.get("url", submitted_url),
-            risk_score=final_risk,
-            safety_score=final_safety,
-            status=final_status,
-            reasons=" | ".join(reasons),
-        )
+        sanitized_url = sanitize_url_for_storage(rule_result.get("url", submitted_url))
+        report_metadata = {
+            "ml_phishing_probability": ml_probability,
+            "security_evidence_score": security_evidence,
+            "trusted_domain": trusted_domain,
+            "gsb_flagged": gsb_flagged,
+            "urlhaus_flagged": urlhaus_flagged,
+            "domain_age_days": domain_age,
+            "confidence_level": confidence_info["confidence_level"],
+            "domain_intelligence": domain_intel,
+            "explanation": explanation,
+        }
+
+        scan_id = None
+        if url_request.save_to_history:
+            scan_id = save_scan(
+                url=sanitized_url or rule_result.get("url", submitted_url),
+                risk_score=final_risk,
+                safety_score=final_safety,
+                status=final_status,
+                reasons=" | ".join(reasons),
+                metadata=report_metadata,
+            )
 
         # Build and return the full response.
         rule_risk_score = _clamp_score(rule_result.get("risk_score", 0))
         return {
             # Core result
+            "scan_id": scan_id,
             "url": analysis_url,
+            "sanitized_url": sanitized_url,
             "original_url": submitted_url,
             "was_shortened": was_shortened,
             "status": final_status,
@@ -492,6 +604,9 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
             "risk_score": final_risk,
             "safety_score": final_safety,
             "prediction_code": 1 if final_status == "MALICIOUS" else 0,
+            "model_confidence": confidence_info["model_confidence"],
+            "confidence_level": confidence_info["confidence_level"],
+            "uncertain_prediction": confidence_info["uncertain_prediction"],
             # Rule-based aliases (legacy compatibility)
             "rule_risk_score": rule_risk_score,
             "rule_safety_score": _safety_score(rule_risk_score),
@@ -523,17 +638,24 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
             "analysis_engine": (
                 "Rule-Based + Machine Learning + Trusted-Domain Safeguard"
                 + (" + Google Safe Browsing" if gsb_flagged else "")
-                + (" + WHOIS Domain Age" if domain_age is not None else "")
+                + (" + URLhaus Feed" if urlhaus_flagged else "")
+                + (" + Domain Age" if domain_age is not None else "")
                 + (" + URL Unshortening" if was_shortened else "")
                 + (" + Page Content Inspection" if url_request.fetch_content else "")
+                + (" + Explainable AI" if explanation else "")
             ),
             "final_decision_source": decision_source,
             "model_version": ml_result.get("model_version", "V7.4"),
             "model_type": ml_result.get("model_type", "RandomForestClassifier"),
             "feature_count": ml_result.get("feature_count", len(features)),
-            # Threat intelligence enrichment
+            # Threat & domain intelligence enrichment
             "gsb_flagged": gsb_flagged,
+            "urlhaus_flagged": urlhaus_flagged,
+            "urlhaus_details": urlhaus_result,
             "domain_age_days": domain_age,
+            "domain_intelligence": domain_intel,
+            "explanation": explanation,
+            "pdf_report_url": f"/api/history/{scan_id}/report" if scan_id else None,
             "elapsed_ms": elapsed_ms,
         }
 
@@ -605,136 +727,105 @@ def scan_url(request: Request, url_request: URLRequest):
 
 
 # ---------------------------------------------------------------------------
-# GET /api/history — paginated scan history
+# GET /api/history — paginated scan history (via modular router)
 # ---------------------------------------------------------------------------
 
-@router.get("/history")
-def scan_history(limit: int = Query(default=50, ge=1, le=500)):
-    """Return the most recent scan records, newest first."""
+@router.post("/explain")
+def explain_url(url_request: URLRequest):
+    """Compute on-demand feature attributions and optional domain intel without saving."""
     try:
-        history = get_scan_history(limit)
-        return {"count": len(history), "history": history}
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500, detail=f"Unable to retrieve scan history: {exc}"
+        url = url_request.url.strip()
+        if not url:
+            raise ValueError("URL cannot be empty.")
+        ml_result = _cached_predict(url)
+        features = ml_result.get("features", {}) or {}
+        prob = float(
+            ml_result.get("ml_phishing_probability_percent")
+            or ml_result.get("ml_phishing_probability")
+            or 0.0
         )
-
-
-# ---------------------------------------------------------------------------
-# GET /api/statistics — aggregate scan counts
-# ---------------------------------------------------------------------------
-
-@router.get("/statistics")
-def scan_statistics():
-    """Return total, safe, suspicious, and malicious scan counts."""
-    try:
-        return get_scan_statistics()
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500, detail=f"Unable to retrieve statistics: {exc}"
+        explanation = compute_feature_explanation(
+            model=RF_MODEL,
+            feature_names=FEATURE_NAMES,
+            feature_values=features,
+            prob_percent=prob,
+            background_sample=BACKGROUND_SAMPLE,
         )
-
-
-# ---------------------------------------------------------------------------
-# DELETE /api/history — clear all scan history
-# ---------------------------------------------------------------------------
-
-@router.delete("/history")
-def delete_scan_history():
-    """Delete all rows from the scan history table."""
-    try:
-        clear_scan_history()
-        return {"message": "Scan history cleared successfully"}
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500, detail=f"Unable to clear scan history: {exc}"
+        dom_intel = (
+            fetch_domain_intelligence_async(url) if url_request.include_domain_intel else None
         )
-
-
-# ---------------------------------------------------------------------------
-# POST /api/feedback — user false-positive / false-negative report
-# ---------------------------------------------------------------------------
-
-@router.post("/feedback")
-def submit_feedback(feedback: FeedbackRequest):
-    """
-    Accept a user report of a false positive or false negative.
-
-    Stored in the user_feedback table for use in future model retraining.
-    reported_as must be one of: 'safe', 'malicious'.
-    """
-    reported_as = feedback.reported_as.strip().lower()
-    if reported_as not in {"safe", "malicious"}:
-        raise HTTPException(
-            status_code=400,
-            detail="reported_as must be 'safe' or 'malicious'.",
-        )
-    try:
-        save_feedback(
-            url=feedback.url.strip(),
-            reported_as=reported_as,
-            comment=feedback.comment.strip(),
-        )
-        return {"message": "Feedback recorded. Thank you for helping improve the detector."}
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500, detail=f"Unable to save feedback: {exc}"
-        )
-
-
-# ---------------------------------------------------------------------------
-# GET /api/admin/reload-domains — reload trusted_domains.txt without restart
-# ---------------------------------------------------------------------------
-
-@router.get("/admin/reload-domains")
-def reload_trusted_domains_endpoint():
-    """Reload the trusted domain list from trusted_domains.txt without restarting.
-
-    Useful after manually editing the file to pick up new entries immediately.
-    Returns the number of domains now loaded.
-    """
-    try:
-        count = reload_trusted_domains()
         return {
-            "message": f"Trusted domains reloaded successfully.",
-            "domain_count": count,
-            "source_file": str(_TRUSTED_DOMAINS_FILE),
+            "url": url,
+            "status": ml_result.get("status"),
+            "risk_score": ml_result.get("risk_score"),
+            "ml_phishing_probability": prob,
+            "explanation": explanation,
+            "domain_intelligence": dom_intel,
         }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid URL: {exc}")
     except Exception as exc:
-        raise HTTPException(
-            status_code=500, detail=f"Unable to reload trusted domains: {exc}"
-        )
+        raise HTTPException(status_code=500, detail=f"Unable to explain URL: {exc}")
 
 
 # ---------------------------------------------------------------------------
-# POST /api/admin/trusted-domains — add a domain to the trusted list at runtime
+# GET /api/analyze/{scan_id} — deferred enrichment
 # ---------------------------------------------------------------------------
 
-@router.post("/admin/trusted-domains")
-def add_trusted_domain(payload: AddTrustedDomainRequest):
-    """Add a single domain to the trusted list and persist it to trusted_domains.txt.
+@router.get("/analyze/{scan_id}")
+async def get_analysis_by_id(scan_id: int, include_explanation: bool = False, include_domain_intel: bool = False):
+    """Re-fetch a saved scan and optionally compute SHAP/domain intel on demand.
 
-    The domain is appended to the file and immediately activated in memory —
-    no server restart required.
+    Useful for the extension's "View Full Analysis" button — the initial scan
+    is fast (no SHAP/domain intel), and richer details are loaded lazily here.
+    Returns 404 if scan_id is not found in scan_history.
     """
-    domain = payload.domain.strip().lower()
-    if not domain or "." not in domain:
-        raise HTTPException(status_code=400, detail="Invalid domain format.")
+    from backend.app.database.db import get_scan_by_id
+    scan = get_scan_by_id(scan_id)
+    if not scan:
+        raise HTTPException(status_code=404, detail=f"Scan {scan_id} not found.")
 
-    try:
-        # Activate in memory immediately
-        TRUSTED_REGISTERED_DOMAINS.add(domain)
+    url = scan.get("url", "")
+    metadata = scan.get("metadata") or {}
+    explanation = metadata.get("explanation")
+    domain_intel = metadata.get("domain_intelligence")
 
-        # Persist to file so it survives a restart
-        with open(_TRUSTED_DOMAINS_FILE, "a", encoding="utf-8") as fh:
-            fh.write(f"\n{domain}\n")
+    loop = asyncio.get_event_loop()
 
-        return {
-            "message": f"Domain '{domain}' added to trusted list.",
-            "domain": domain,
-            "total_trusted_domains": len(TRUSTED_REGISTERED_DOMAINS),
-        }
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500, detail=f"Unable to add trusted domain: {exc}"
-        )
+    # Compute SHAP on demand if not already stored and requested
+    if include_explanation and not explanation:
+        try:
+            ml_result = await loop.run_in_executor(_io_executor, _cached_predict, url)
+            features = ml_result.get("features", {}) or {}
+            prob = float(ml_result.get("ml_phishing_probability_percent") or 0.0)
+            explanation = compute_feature_explanation(
+                model=RF_MODEL,
+                feature_names=FEATURE_NAMES,
+                feature_values=features,
+                prob_percent=prob,
+                background_sample=BACKGROUND_SAMPLE,
+            )
+        except Exception:
+            explanation = None
+
+    # Compute domain intel on demand if not stored and requested
+    if include_domain_intel and not domain_intel and url:
+        try:
+            domain_intel = await fetch_domain_intelligence_async(url)
+        except Exception:
+            domain_intel = None
+
+    return {
+        **scan,
+        "explanation": explanation,
+        "domain_intelligence": domain_intel,
+    }
+
+
+# Mount modular domain routers while preserving /api prefix
+router.include_router(history_router)
+router.include_router(feedback_router)
+router.include_router(admin_router)
+router.include_router(system_router)
+router.include_router(auth_router)
+router.include_router(prefs_router)

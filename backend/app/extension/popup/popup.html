@@ -2,318 +2,143 @@
 <html lang="en">
 
 <head>
-
     <meta charset="UTF-8">
-
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Malicious URL Detector</title>
-
-    <link
-        rel="stylesheet"
-        href="popup.css"
-    >
-
+    <link rel="stylesheet" href="popup.css">
 </head>
 
 <body>
 
-    <div class="container">
+<div class="container">
 
-        <!-- =================================================
-             HEADER
-        ================================================== -->
-
-        <div class="header">
-
-            <div class="header-icon">
-                🛡️
-            </div>
-
-            <div class="header-content">
-
-                <h1>
-                    URL Detector
-                </h1>
-
-                <p>
-                    Real-Time Security Analysis
-                </p>
-
-            </div>
-
+    <!-- HEADER -->
+    <div class="header">
+        <div class="header-icon">🛡️</div>
+        <div class="header-content">
+            <h1>URL Detector</h1>
+            <p>Real-Time Security Analysis</p>
         </div>
-
-
-        <!-- =================================================
-             CURRENT URL
-        ================================================== -->
-
-        <div class="url-section">
-
-            <div class="section-header">
-
-                <span class="label">
-                    Current Website
-                </span>
-
-                <span
-                    id="connection-status"
-                    class="connection-status"
-                >
-                    ● Ready
-                </span>
-
-            </div>
-
-            <div
-                id="current-url"
-                class="url"
-            >
-                Loading...
-            </div>
-
+        <!-- SERVER STATUS INDICATOR -->
+        <div id="server-status" class="server-status server-status--checking">
+            <span class="server-status-dot"></span>
+            <span id="server-status-text">...</span>
         </div>
+    </div>
 
-
-        <!-- =================================================
-             ANALYZE BUTTON
-        ================================================== -->
-
-        <button
-            id="analyze-btn"
-            class="analyze-button"
-        >
-
-            <span>
-                🔍
-            </span>
-
-            <span>
-                Analyze URL
-            </span>
-
-        </button>
-
-
-        <!-- =================================================
-             LOADING
-        ================================================== -->
-
+    <!-- CURRENT URL + MANUAL ENTRY -->
+    <div class="url-section">
+        <div class="section-header">
+            <span class="label">Current Website</span>
+            <span id="connection-status" class="connection-status">● Ready</span>
+        </div>
+        <!-- Editable URL display — shows tab URL, user can type a custom one -->
         <div
-            id="loading"
-            class="loading hidden"
-        >
+            id="current-url"
+            class="url url-editable"
+            contenteditable="true"
+            spellcheck="false"
+            data-placeholder="Paste or type a URL to analyze…"
+        >Loading...</div>
+        <div class="url-edit-hint">✏ Edit to analyze a custom URL</div>
+    </div>
 
-            <div class="spinner"></div>
+    <!-- ANALYZE BUTTON -->
+    <button id="analyze-btn" class="analyze-button">
+        <span>🔍</span>
+        <span>Analyze URL</span>
+    </button>
 
-            <p>
-                Analyzing URL...
-            </p>
+    <!-- LOADING -->
+    <div id="loading" class="loading hidden">
+        <div class="spinner"></div>
+        <p>Analyzing URL...</p>
+        <span>Checking security signals</span>
+    </div>
 
-            <span>
-                Checking security signals
-            </span>
+    <!-- RESULT -->
+    <div id="result" class="result hidden">
 
+        <!-- STATUS -->
+        <div id="status-container" class="status-container">
+            <div id="status-icon" class="status-icon">🛡️</div>
+            <div id="status" class="status">UNKNOWN</div>
+            <div id="status-description" class="status-description">Waiting for analysis</div>
         </div>
 
-
-        <!-- =================================================
-             RESULT
-        ================================================== -->
-
-        <div
-            id="result"
-            class="result hidden"
-        >
-
-            <!-- ---------------------------------------------
-                 STATUS
-            ---------------------------------------------- -->
-
-            <div
-                id="status-container"
-                class="status-container"
-            >
-
-                <div
-                    id="status-icon"
-                    class="status-icon"
-                >
-                    🛡️
+        <!-- RISK SCORE BAR -->
+        <div class="risk-score-section">
+            <div class="risk-score-header">
+                <span class="risk-score-label">Risk Score</span>
+                <div class="risk-score-value">
+                    <strong id="risk-score">0</strong>
+                    <span>/100</span>
                 </div>
-
-                <div
-                    id="status"
-                    class="status"
-                >
-                    UNKNOWN
-                </div>
-
-                <div
-                    id="status-description"
-                    class="status-description"
-                >
-                    Waiting for analysis
-                </div>
-
             </div>
-
-
-            <!-- ---------------------------------------------
-                 V7.4 RISK SCORE BAR
-            ---------------------------------------------- -->
-
-            <div class="risk-score-section">
-
-                <div class="risk-score-header">
-
-                    <span class="risk-score-label">
-                        Risk Score
-                    </span>
-
-                    <div class="risk-score-value">
-
-                        <strong id="risk-score">
-                            0
-                        </strong>
-
-                        <span>
-                            /100
-                        </span>
-
-                    </div>
-
-                </div>
-
-                <div class="risk-bar-wrapper">
-
-                    <div
-                        id="risk-progress-bar"
-                        class="risk-progress-bar"
-                        style="width: 0%;"
-                    ></div>
-
-                    <div
-                        id="risk-marker"
-                        class="risk-marker"
-                        style="left: 0%;"
-                    ></div>
-
-                </div>
-
-                <div class="risk-range-labels">
-
-                    <span class="safe-range">
-                        SAFE<br>
-                        <small>0–49</small>
-                    </span>
-
-                    <span class="suspicious-range">
-                        SUSPICIOUS<br>
-                        <small>50–84</small>
-                    </span>
-
-                    <span class="malicious-range">
-                        MALICIOUS<br>
-                        <small>85–100</small>
-                    </span>
-
-                </div>
-
-                <div
-                    id="risk-range-description"
-                    class="risk-range-description"
-                >
-                    Safe: 0–49 • Suspicious: 50–84 • Malicious: 85–100
-                </div>
-
+            <div class="risk-bar-wrapper">
+                <div id="risk-progress-bar" class="risk-progress-bar" style="width: 0%;"></div>
+                <div id="risk-marker" class="risk-marker" style="left: 0%;"></div>
             </div>
-
-
-            <!-- ---------------------------------------------
-                 DETECTION REASONS
-            ---------------------------------------------- -->
-
-            <div class="reasons-section">
-
-                <div class="reasons-header">
-
-                    <h3>
-                        Detection Reasons
-                    </h3>
-
-                    <span id="reason-count">
-                        0
-                    </span>
-
-                </div>
-
-                <ul id="reasons">
-
-                    <!-- Reasons added by popup.js -->
-
-                </ul>
-
+            <div class="risk-range-labels">
+                <span class="safe-range">SAFE<br><small>0–49</small></span>
+                <span class="suspicious-range">SUSPICIOUS<br><small>50–84</small></span>
+                <span class="malicious-range">MALICIOUS<br><small>85–100</small></span>
             </div>
-
+            <div id="risk-range-description" class="risk-range-description">
+                Safe: 0–49 • Suspicious: 50–84 • Malicious: 85–100
+            </div>
         </div>
 
-
-        <!-- =================================================
-             ERROR
-        ================================================== -->
-
-        <div
-            id="error"
-            class="error hidden"
-        >
-
-            <div class="error-title">
-
-                ⚠️
-
-                <strong>
-                    Analysis Error
-                </strong>
-
+        <!-- DETECTION REASONS -->
+        <div class="reasons-section">
+            <div class="reasons-header">
+                <h3>Detection Reasons</h3>
+                <span id="reason-count">0</span>
             </div>
-
-            <p id="error-message">
-                Unable to analyze URL.
-            </p>
-
+            <ul id="reasons">
+                <!-- Reasons added by popup.js -->
+            </ul>
         </div>
 
-
-        <!-- =================================================
-             FOOTER
-        ================================================== -->
-
-        <div class="footer">
-
-            <span>
-                🛡️ Powered by Local Security Engine
-            </span>
-
-            <span>
-                No external API required
-            </span>
-
+        <!-- DASHBOARD & SETTINGS BUTTONS -->
+        <div class="action-buttons-stack">
+            <button id="open-dashboard-btn" class="action-btn-dashboard" type="button">
+                <span class="action-btn-icon">📊</span>
+                <div class="action-btn-text">
+                    <strong>Open Dashboard</strong>
+                    <small>View full analysis &amp; history</small>
+                </div>
+            </button>
+            <button id="open-settings-btn" class="action-btn-settings" type="button">
+                <span class="action-btn-icon">⚙</span>
+                <div class="action-btn-text">
+                    <strong>Settings</strong>
+                    <small>Configure scanner preferences</small>
+                </div>
+            </button>
         </div>
 
     </div>
 
+    <!-- ERROR -->
+    <div id="error" class="error hidden">
+        <div class="error-title">
+            ⚠️
+            <strong>Analysis Error</strong>
+        </div>
+        <p id="error-message">Unable to analyze URL.</p>
+    </div>
 
-    <!-- =====================================================
-         JAVASCRIPT
-    ===================================================== -->
+    <!-- FOOTER -->
+    <div class="footer">
+        <span>🛡️ Powered by Local Security Engine</span>
+        <span>No external API required</span>
+    </div>
 
-    <script src="popup.js"></script>
+</div>
+
+<script src="../scripts/i18n.js"></script>
+<script src="popup.js"></script>
 
 </body>
-
 </html>

@@ -13,6 +13,8 @@ from urllib.parse import urlparse, urlsplit
 
 import joblib
 
+from backend.app.config import settings
+
 _predictor_logger = logging.getLogger("url_detection.predictor")
 
 try:
@@ -97,6 +99,12 @@ if not FEATURE_NAMES:
     raise KeyError("V7.4 model package is missing 'feature_names'.")
 
 FEATURE_COUNT = int(MODEL_PACKAGE.get("feature_count", len(FEATURE_NAMES)))
+
+# Optional background sample saved during training (100 X_train rows).
+# When present it is passed to shap.TreeExplainer for a more stable
+# reference distribution.  Absent in older .pkl files — that's fine,
+# SHAP falls back gracefully.
+BACKGROUND_SAMPLE = MODEL_PACKAGE.get("background_sample", None)
 
 # All model/decision thresholds and score bands live here. The model package's
 # saved threshold is the binary ML threshold; final MALICIOUS decisions still
@@ -964,23 +972,52 @@ def calculate_risk_score(
     ml_probability: float,
     security_score: int,
     status: str,
+    threat_score: float = 0.0,
 ) -> int:
-    """Calculate a status-consistent risk score using the central score bands."""
+    """Calculate a status-consistent risk score.
+
+    Uses the transparent weighted formula:
+        R = w_ml · M  +  w_threat · T  +  w_domain · D
+
+    where:
+        M = ML phishing probability (0-100)
+        T = Threat intelligence score (0-100); 0 = no threat feed match
+        D = Domain indicator risk (0-100); derived from security_score (0-20 → 0-100)
+
+    Weights come from config.py (env-overridable):
+        w_ml     = RISK_WEIGHT_ML     (default 0.50)
+        w_threat = RISK_WEIGHT_THREAT (default 0.30)
+        w_domain = RISK_WEIGHT_DOMAIN (default 0.20)
+    """
     ml_probability = _clamp(ml_probability)
-    security_fraction = min(max(float(security_score), 0.0), 20.0) / 20.0
+
+    # Normalise weights so they always sum to 1.0 even if env vars are misconfigured
+    w_ml     = max(0.0, settings.risk_weight_ml)
+    w_threat = max(0.0, settings.risk_weight_threat)
+    w_domain = max(0.0, settings.risk_weight_domain)
+    total_w  = w_ml + w_threat + w_domain or 1.0
+    w_ml, w_threat, w_domain = w_ml / total_w, w_threat / total_w, w_domain / total_w
+
+    # M: ML component (0-100)
+    M = ml_probability * 100.0
+
+    # T: Threat intelligence component (0-100)
+    T = float(max(0.0, min(100.0, threat_score)))
+
+    # D: Domain indicator risk — convert security_score (0-20) to 0-100 scale
+    D = min(max(float(security_score), 0.0), 20.0) / 20.0 * 100.0
 
     if status == "MALICIOUS":
-        # Preserve useful variation within 85-100 instead of assigning every case 85.
-        confidence = max(ml_probability, security_fraction)
+        # Keep useful variation within 85-100
+        confidence = max(ml_probability, D / 100.0, T / 100.0)
         risk = DECISION_THRESHOLDS["malicious_min_score"] + 15.0 * confidence
         return int(round(min(
             DECISION_THRESHOLDS["malicious_max_score"],
             max(float(DECISION_THRESHOLDS["malicious_min_score"]), risk),
         )))
 
-    ml_score = ml_probability * 100.0
-    security_component = min(max(float(security_score), 0.0) * 3.0, 30.0)
-    risk = ml_score * 0.75 + security_component * 0.25
+    # Transparent weighted formula
+    risk = w_ml * M + w_threat * T + w_domain * D
 
     if status == "SUSPICIOUS":
         risk = max(risk, DECISION_THRESHOLDS["suspicious_min_score"])

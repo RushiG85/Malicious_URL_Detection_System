@@ -1,0 +1,383 @@
+
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Improvement Plan — Best of Both Systems</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI",system-ui,sans-serif;font-size:14px;line-height:1.6;background:#f7f8fa;color:#1f2328}
+.wrap{max-width:860px;margin:0 auto;padding:32px 20px 48px}
+h1{font-size:22px;font-weight:800;margin-bottom:4px}
+.sub{font-size:13px;color:#57606a;margin-bottom:28px}
+h2{font-size:15px;font-weight:700;margin:28px 0 10px;padding-bottom:6px;border-bottom:2px solid #e5e7eb}
+
+/* PRIORITY LEGEND */
+.legend{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:24px}
+.leg{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600}
+.dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+.d-crit{background:#dc2626}.d-high{background:#ea580c}.d-med{background:#ca8a04}.d-low{background:#16a34a}
+
+/* CHANGE CARDS */
+.card{background:#fff;border:1.5px solid #e5e7eb;border-radius:12px;margin-bottom:16px;overflow:hidden}
+.card-head{display:flex;align-items:flex-start;gap:12px;padding:16px 18px 12px}
+.card-num{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0;color:#fff}
+.crit{background:#dc2626}.high{background:#ea580c}.med{background:#ca8a04}.low{background:#16a34a}
+.card-title{font-size:14px;font-weight:700;color:#1f2328;line-height:1.3}
+.card-sub{font-size:12px;color:#57606a;margin-top:2px}
+.card-body{padding:0 18px 16px}
+.card-body p{font-size:12.5px;color:#374151;margin-bottom:8px}
+.card-body code{background:#f1f5f9;padding:1px 5px;border-radius:4px;font-size:11.5px;font-family:"Consolas","Courier New",monospace;color:#1d4ed8}
+
+/* META ROW */
+.meta{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.tag{display:inline-block;padding:2px 8px;border-radius:5px;font-size:10.5px;font-weight:700}
+.tag-file{background:#dbeafe;color:#1d4ed8}
+.tag-effort{background:#fef3c7;color:#92400e}
+.tag-gain{background:#d1fae5;color:#065f46}
+.tag-crit{background:#fee2e2;color:#b91c1c}
+.tag-high{background:#ffedd5;color:#9a3412}
+.tag-med{background:#fef9c3;color:#854d0e}
+.tag-low{background:#dcfce7;color:#15803d}
+
+/* STEPS */
+.steps{margin:8px 0 0 0;padding-left:20px}
+.steps li{font-size:12px;color:#374151;margin-bottom:5px}
+.steps li strong{color:#1f2328}
+
+/* BEFORE/AFTER */
+.ba{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.ba-box{border-radius:8px;padding:10px 12px}
+.ba-box.before{background:#fff1f2;border:1px solid #fecdd3}
+.ba-box.after{background:#f0fdf4;border:1px solid #bbf7d0}
+.ba-box .label{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:4px}
+.ba-box.before .label{color:#be123c}
+.ba-box.after .label{color:#15803d}
+.ba-box p{font-size:11.5px;color:#374151;font-family:"Consolas",monospace}
+
+/* SECTION INTRO */
+.section-intro{background:#f8faff;border:1px solid #dde6f9;border-radius:10px;padding:14px 16px;margin-bottom:16px;font-size:12.5px;color:#374151}
+
+/* SUMMARY TABLE */
+.sum-table{width:100%;border-collapse:collapse;border-radius:10px;overflow:hidden;border:1.5px solid #e5e7eb;margin-bottom:24px}
+.sum-table th{background:#1f2328;color:#fff;padding:9px 14px;font-size:11px;text-align:left;font-weight:700}
+.sum-table td{padding:9px 14px;font-size:12px;border-bottom:1px solid #f0f0f0}
+.sum-table tr:last-child td{border-bottom:none}
+.sum-table tr:nth-child(even){background:#fafafa}
+.sum-table td:first-child{font-weight:600;width:5%}
+
+footer{text-align:center;font-size:11px;color:#8b949e;margin-top:48px;padding-top:16px;border-top:1px solid #e5e7eb}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>🛠️ Action Plan — Merging the Best of Both Systems</h1>
+<p class="sub">Every change grounded in actual code read from both projects. Ordered by impact. No speculation.</p>
+
+<div class="legend">
+  <div class="leg"><div class="dot d-crit"></div>Critical — fixes incorrect evaluation or silent failures</div>
+  <div class="leg"><div class="dot d-high"></div>High — significant accuracy or safety improvement</div>
+  <div class="leg"><div class="dot d-med"></div>Medium — good-to-have, measurable improvement</div>
+  <div class="leg"><div class="dot d-low"></div>Low — polish / edge-case coverage</div>
+</div>
+
+
+<table class="sum-table">
+  <thead><tr><th>#</th><th>Change</th><th>File(s)</th><th>Priority</th><th>Effort</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Add true holdout test set to training pipeline</td><td>benchmark_models.py</td><td><span class="tag tag-crit">Critical</span></td><td>~2h</td></tr>
+    <tr><td>2</td><td>Add INCONCLUSIVE verdict for uncertain ML predictions</td><td>predictor.py, routes.py</td><td><span class="tag tag-crit">Critical</span></td><td>~1.5h</td></tr>
+    <tr><td>3</td><td>Fix weight renormalization when T-score is None</td><td>predictor.py</td><td><span class="tag tag-high">High</span></td><td>~30min</td></tr>
+    <tr><td>4</td><td>Persist threat cache to SQLite (not in-memory dict)</td><td>threat_intel.py, db.py</td><td><span class="tag tag-high">High</span></td><td>~2h</td></tr>
+    <tr><td>5</td><td>Add hostname_entropy + path_entropy as ML features</td><td>url_features_v6.py, benchmark_models.py</td><td><span class="tag tag-high">High</span></td><td>~1h</td></tr>
+    <tr><td>6</td><td>Add XGBoost to training, compare with HGB honestly</td><td>benchmark_models.py</td><td><span class="tag tag-high">High</span></td><td>~1h</td></tr>
+    <tr><td>7</td><td>URLhaus 429 rate-limit → UNKNOWN, not silent None</td><td>threat_intel.py</td><td><span class="tag tag-med">Medium</span></td><td>~20min</td></tr>
+    <tr><td>8</td><td>Persist domain intel (RDAP/DNS/TLS) to scan history</td><td>db.py, routes.py</td><td><span class="tag tag-med">Medium</span></td><td>~1h</td></tr>
+    <tr><td>9</td><td>Add _normalize_status to accept UNSAFE → MALICIOUS</td><td>routes.py</td><td><span class="tag tag-low">Low</span></td><td>~5min</td></tr>
+    <tr><td>10</td><td>Add calibrated_thresholds block to evaluation_report.json</td><td>benchmark_models.py</td><td><span class="tag tag-low">Low</span></td><td>~20min</td></tr>
+  </tbody>
+</table>
+
+
+<h2>Change 1 — Add True Holdout Test Set to Training Pipeline</h2>
+<div class="card">
+  <div class="card-head">
+    <div class="card-num crit">1</div>
+    <div>
+      <div class="card-title">Split dataset into train / validation / holdout — never evaluate on validation</div>
+      <div class="card-sub">benchmark_models.py currently uses StratifiedGroupKFold → takes first fold as val. No test set reserved. The 98.22% figure is unverifiable.</div>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="meta">
+      <span class="tag tag-file">ml/training/benchmark_models.py</span>
+      <span class="tag tag-effort">~2h</span>
+      <span class="tag tag-crit">Critical</span>
+    </div>
+    <div class="ba">
+      <div class="ba-box before"><div class="label">❌ Current (wrong)</div><p>splitter = StratifiedGroupKFold(n_splits=5)<br />train_idx, val_idx = next(splitter.split(X, y, g))<br />— only val set, no test set<br />— report has no "holdout_test" key</p></div>
+      <div class="ba-box after"><div class="label">✅ Target (SentinalAI pattern)</div><p>Step 1: GroupShuffleSplit 15% → holdout<br />Step 2: StratifiedGroupKFold on remainder → train/val<br />Step 3: fit on train, pick model on val F1<br />Step 4: report val AND holdout metrics<br />Step 5: save holdout metrics to JSON report</p></div>
+    </div>
+    <ul class="steps" style="margin-top:12px">
+      <li>Import <code>GroupShuffleSplit</code> from sklearn.model_selection</li>
+      <li>First split: <code>GroupShuffleSplit(n_splits=1, test_size=0.15)</code> → reserve holdout</li>
+      <li>Second split: <code>StratifiedGroupKFold(n_splits=5)</code> on the remaining 85% → first fold = train/val</li>
+      <li>Fit all models on <code>X_train</code>, select best on <code>X_val</code> F1 − 0.5×FPR</li>
+      <li>Evaluate all models on <code>X_holdout</code> and write <code>"holdout_test"</code> key to JSON report</li>
+      <li>Print a warning if val-F1 minus holdout-F1 &gt; 10 points (overfitting indicator)</li>
+    </ul>
+  </div>
+</div>
+
+
+<h2>Change 2 — Add INCONCLUSIVE Verdict</h2>
+<div class="card">
+  <div class="card-head">
+    <div class="card-num crit">2</div>
+    <div>
+      <div class="card-title">When ML confidence is 35–65% AND domain score is low → return INCONCLUSIVE, not SAFE</div>
+      <div class="card-sub">Currently predict_url() falls through to SAFE when ML probability is ~0.5. SentinalAI explicitly returns INCONCLUSIVE in this case — far safer behavior.</div>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="meta">
+      <span class="tag tag-file">backend/app/services/predictor.py</span>
+      <span class="tag tag-file">backend/app/api/routes.py</span>
+      <span class="tag tag-effort">~1.5h</span>
+      <span class="tag tag-crit">Critical</span>
+    </div>
+    <div class="ba">
+      <div class="ba-box before"><div class="label">❌ Current (silent SAFE)</div><p>classify_url() returns "SAFE"<br />when ml_prob=0.45, sec_score=2<br />— no INCONCLUSIVE path exists<br />— _normalize_status ignores it anyway</p></div>
+      <div class="ba-box after"><div class="label">✅ Target</div><p>if 0.35 &lt;= prob &lt;= 0.65<br />   and security_score &lt; 5<br />   and not structural_danger:<br />     return "INCONCLUSIVE"<br /><br />_normalize_status: INCONCLUSIVE→pass-through<br />Frontend: show amber "Uncertain" verdict</p></div>
+    </div>
+    <ul class="steps" style="margin-top:12px">
+      <li>In <code>classify_url()</code> in predictor.py: add an INCONCLUSIVE check as step 9b, right before the final SAFE return — if prob is 0.35–0.65, sec_score &lt; 5, no structural danger, and no brand impersonation → return <code>"INCONCLUSIVE"</code></li>
+      <li>In <code>_normalize_status()</code> in routes.py: add <code>"INCONCLUSIVE"</code> to the allowed set alongside SAFE/SUSPICIOUS/MALICIOUS</li>
+      <li>In <code>_build_final_decision()</code>: add INCONCLUSIVE to the valid status check; score band → 40–55</li>
+      <li>In <code>DECISION_THRESHOLDS</code>: add <code>"uncertain_prob_low": 0.35, "uncertain_prob_high": 0.65</code></li>
+      <li>In dashboard <code>style.css</code>: add amber/yellow color class for INCONCLUSIVE status badge</li>
+      <li>In dashboard <code>script.js</code> <code>getStatusConfig()</code>: add INCONCLUSIVE → amber icon + text</li>
+    </ul>
+  </div>
+</div>
+
+
+<h2>Change 3 — Fix Weight Renormalization When Threat Score is Unavailable</h2>
+<div class="card">
+  <div class="card-head">
+    <div class="card-num high">3</div>
+    <div>
+      <div class="card-title">When T-score is None/0, renormalize weights to (w_ml + w_domain) instead of using T=0</div>
+      <div class="card-sub">Currently T=0 when no threat feed match, which deflates R even when ML + domain signals are strong. SentinalAI renormalizes: R = (w_ml·M + w_domain·D) / (w_ml + w_domain)</div>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="meta">
+      <span class="tag tag-file">backend/app/services/predictor.py — calculate_risk_score()</span>
+      <span class="tag tag-effort">~30min</span>
+      <span class="tag tag-high">High</span>
+    </div>
+    <div class="ba">
+      <div class="ba-box before"><div class="label">❌ Current (deflated score)</div><p>T = float(threat_score)  # 0 when no match<br />risk = w_ml*M + w_threat*T + w_domain*D<br /># T=0 → 0.30 weight wasted<br /># SAFE URL gets inflated safety score</p></div>
+      <div class="ba-box after"><div class="label">✅ Target (renormalized)</div><p>if threat_score is None or threat_score == 0:<br />  total = w_ml + w_domain<br />  risk = (w_ml*M + w_domain*D) / total<br />else:<br />  risk = w_ml*M + w_threat*T + w_domain*D</p></div>
+    </div>
+    <ul class="steps" style="margin-top:12px">
+      <li>Change <code>threat_score: float = 0.0</code> param to <code>threat_score: float | None = None</code> in <code>calculate_risk_score()</code></li>
+      <li>Add the renormalization branch: when <code>threat_score is None</code>, use <code>(w_ml·M + w_domain·D) / (w_ml + w_domain)</code></li>
+      <li>Update the call in <code>routes.py</code> to pass <code>None</code> when no GSB/URLhaus match (not <code>0.0</code>)</li>
+    </ul>
+  </div>
+</div>
+
+
+<h2>Change 4 — Persist Threat Cache to SQLite</h2>
+<div class="card">
+  <div class="card-head">
+    <div class="card-num high">4</div>
+    <div>
+      <div class="card-title">Replace in-memory Python dict caches with a SQLite threat_cache table</div>
+      <div class="card-sub">Currently _gsb_cache, _urlhaus_cache, _whois_cache are plain dicts — lost on every server restart. SentinalAI stores threat cache in MongoDB with TTL. We can do the same in SQLite.</div>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="meta">
+      <span class="tag tag-file">backend/app/services/threat_intel.py</span>
+      <span class="tag tag-file">backend/app/database/db.py</span>
+      <span class="tag tag-effort">~2h</span>
+      <span class="tag tag-high">High</span>
+    </div>
+    <ul class="steps">
+      <li>Add a <code>threat_cache</code> table to db.py: columns <code>indicator TEXT PK, source TEXT, category TEXT, status TEXT, checked_at REAL, expires_at REAL</code></li>
+      <li>Add helpers: <code>get_cached_threat(indicator)</code> → returns row if <code>expires_at &gt; now()</code>, else None; <code>upsert_threat_cache(indicator, source, status, ttl_minutes)</code></li>
+      <li>In <code>check_urlhaus()</code>: check SQLite before HTTP call; write result to SQLite after call (TTL 60min for malicious, 30min for not_listed)</li>
+      <li>In <code>check_google_safe_browsing()</code>: same SQLite cache (TTL 5min for positive, 30min for clean)</li>
+      <li>Keep the in-memory dict as an L1 cache (5min) to avoid SQLite hits on every request for the same URL in a hot session</li>
+    </ul>
+  </div>
+</div>
+
+
+<h2>Change 5 — Add Entropy Features to ML Model</h2>
+<div class="card">
+  <div class="card-head">
+    <div class="card-num high">5</div>
+    <div>
+      <div class="card-title">Add hostname_entropy and path_entropy as numeric features (not just DGA rule)</div>
+      <div class="card-sub">SentinalAI feeds Shannon entropy directly as ML features. Ours only uses it in the DGA rule (score +3). Giving the model continuous entropy values improves its discrimination on algorithmically-generated domains.</div>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="meta">
+      <span class="tag tag-file">backend/app/services/url_features_v6.py</span>
+      <span class="tag tag-file">ml/training/benchmark_models.py (retrain)</span>
+      <span class="tag tag-effort">~1h + retrain (~10min)</span>
+      <span class="tag tag-high">High</span>
+    </div>
+    <ul class="steps">
+      <li>In <code>url_features_v6.py</code>: add <code>_shannon_entropy(text)</code> helper (same as SentinalAI) and add two new features: <code>"hostname_entropy": _shannon_entropy(hostname)</code> and <code>"path_entropy": _shannon_entropy(path)</code></li>
+      <li>This increases feature count from 41 → 43</li>
+      <li>Retrain: run <code>python ml/training/benchmark_models.py</code> — the new features flow through automatically via the feature dict</li>
+      <li>⚠️ The .pkl model file must be regenerated — old 41-feature model will mismatch. The <code>FEATURE_NAMES</code> check in predictor.py will catch this at load time</li>
+    </ul>
+  </div>
+</div>
+
+
+<h2>Change 6 — Add XGBoost to Training Comparison</h2>
+<div class="card">
+  <div class="card-head">
+    <div class="card-num high">6</div>
+    <div>
+      <div class="card-title">XGBoost is already in benchmark_models.py but only if installed — make it a first-class candidate and test against the new holdout set</div>
+      <div class="card-sub">XGBoost is currently a try/except optional. SentinalAI explicitly chose it over RF. With the proper holdout split from Change 1, we'll see if XGBoost outperforms HGB on our 25K dataset too.</div>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="meta">
+      <span class="tag tag-file">ml/training/benchmark_models.py</span>
+      <span class="tag tag-effort">~1h (mostly Change 1 prerequisite)</span>
+      <span class="tag tag-high">High</span>
+    </div>
+    <ul class="steps">
+      <li>Move XGBoost from the <code>try/except</code> optional block to the primary <code>candidates</code> dict — fail loudly if not installed (<code>pip install xgboost</code>)</li>
+      <li>Use the same params as SentinalAI: <code>n_estimators=200, max_depth=5, learning_rate=0.08, subsample=0.9, colsample_bytree=0.9</code></li>
+      <li>After Change 1 (holdout set), compare XGBoost vs HGB on <strong>holdout</strong> F1 and FPR — use that as the selection criterion, not validation</li>
+      <li>If XGBoost wins on holdout: set <code>best_name = "xgboost"</code>, regenerate the .pkl, update <code>MODEL_PATH</code> in predictor.py to point to the new file, update <code>model_type</code> field in the response to <code>"XGBClassifier"</code></li>
+    </ul>
+  </div>
+</div>
+
+
+<h2>Change 7 — URLhaus 429 Rate-Limit → UNKNOWN (not silent None)</h2>
+<div class="card">
+  <div class="card-head">
+    <div class="card-num med">7</div>
+    <div>
+      <div class="card-title">When URLhaus returns HTTP 429, explicitly mark threat reputation as UNKNOWN</div>
+      <div class="card-sub">Currently a 429 is caught by the generic except → result = None → treated as "not listed = clean". SentinalAI explicitly checks for 429 and returns UNKNOWN. Absence from a rate-limited feed is not proof of safety.</div>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="meta">
+      <span class="tag tag-file">backend/app/services/threat_intel.py — check_urlhaus()</span>
+      <span class="tag tag-effort">~20min</span>
+      <span class="tag tag-med">Medium</span>
+    </div>
+    <div class="ba">
+      <div class="ba-box before"><div class="label">❌ Current</div><p>if resp.status_code == 200:<br />  ...parse result<br /># 429 falls into except → result = None<br /># routes.py treats None as not listed</p></div>
+      <div class="ba-box after"><div class="label">✅ Target</div><p>if resp.status_code == 429:<br />  result = {"listed": None, "rate_limited": True,<br />            "source": "urlhaus"}<br />if resp.status_code == 200:<br />  ...parse result</p></div>
+    </div>
+    <ul class="steps">
+      <li>In <code>check_urlhaus()</code>: add <code>if resp.status_code == 429: result = {"listed": None, "rate_limited": True}; break</code> before the 200 check</li>
+      <li>In <code>routes.py</code>: change <code>urlhaus_flagged = bool(urlhaus_result and urlhaus_result.get("listed"))</code> — this already works (None is falsy), but add a separate <code>urlhaus_rate_limited</code> flag and include a reason: <code>"URLhaus rate-limited — threat reputation UNKNOWN"</code></li>
+    </ul>
+  </div>
+</div>
+
+
+<h2>Change 8 — Persist Domain Intel to Scan History</h2>
+<div class="card">
+  <div class="card-head">
+    <div class="card-num med">8</div>
+    <div>
+      <div class="card-title">Save RDAP/DNS/TLS results alongside the scan record so the dashboard can show them without re-fetching</div>
+      <div class="card-sub">Currently domain_intel is computed on each request but never saved to SQLite. SentinalAI stores it. The dashboard currently re-fetches via GET /api/analyze/{scan_id} every time the history row is opened.</div>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="meta">
+      <span class="tag tag-file">backend/app/database/db.py</span>
+      <span class="tag tag-file">backend/app/api/routes.py</span>
+      <span class="tag tag-effort">~1h</span>
+      <span class="tag tag-med">Medium</span>
+    </div>
+    <ul class="steps">
+      <li>Add a <code>domain_intel_json TEXT</code> column to the <code>scan_history</code> table in db.py (via ALTER TABLE or schema migration)</li>
+      <li>In <code>save_scan()</code>: accept an optional <code>domain_intel</code> dict param, JSON-encode and store it</li>
+      <li>In <code>routes.py analyze endpoint</code>: pass <code>domain_intel=domain_intel</code> to <code>save_scan()</code></li>
+      <li>In <code>GET /api/analyze/{scan_id}</code>: return the stored domain_intel from DB instead of re-fetching from RDAP/DNS/TLS</li>
+    </ul>
+  </div>
+</div>
+
+
+<h2>Change 9 — Accept UNSAFE Verdict from SentinalAI Vocabulary</h2>
+<div class="card">
+  <div class="card-head">
+    <div class="card-num low">9</div>
+    <div>
+      <div class="card-title">_normalize_status() should map UNSAFE → MALICIOUS (SentinalAI uses UNSAFE, we use MALICIOUS)</div>
+      <div class="card-sub">Tiny fix. If we ever integrate SentinalAI's risk_engine output or compare results, UNSAFE is silently dropped as UNKNOWN. One line fix.</div>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="meta">
+      <span class="tag tag-file">backend/app/api/routes.py — _normalize_status()</span>
+      <span class="tag tag-effort">~5min</span>
+      <span class="tag tag-low">Low</span>
+    </div>
+    <div class="ba">
+      <div class="ba-box before"><div class="label">❌ Current</div><p>if s in ("PHISHING", "DANGEROUS"):<br />    return "MALICIOUS"</p></div>
+      <div class="ba-box after"><div class="label">✅ Target</div><p>if s in ("PHISHING", "DANGEROUS", "UNSAFE"):<br />    return "MALICIOUS"</p></div>
+    </div>
+  </div>
+</div>
+
+
+<h2>Change 10 — Add calibrated_thresholds to evaluation_report.json</h2>
+<div class="card">
+  <div class="card-head">
+    <div class="card-num low">10</div>
+    <div>
+      <div class="card-title">Write calibrated score thresholds and limitations array into evaluation_report.json</div>
+      <div class="card-sub">SentinalAI's report includes calibrated_thresholds (p10/p90 of val probs) and a limitations[] array. Our report has neither. The dashboard model metrics card and future audits benefit from this.</div>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="meta">
+      <span class="tag tag-file">ml/training/benchmark_models.py — run_benchmark()</span>
+      <span class="tag tag-effort">~20min</span>
+      <span class="tag tag-low">Low</span>
+    </div>
+    <ul class="steps">
+      <li>After training the best model, compute <code>val_probs = best_model.predict_proba(X_val)[:, 1] * 100</code></li>
+      <li>Add to report dict: <code>"calibrated_thresholds": {"safe_max": 49, "suspicious_max": 84, "unsafe_min": 85, "uncertain_prob_low": 0.35, "uncertain_prob_high": 0.65, "validation_p10_score": np.percentile(val_probs, 10), "validation_p90_score": np.percentile(val_probs, 90)}</code></li>
+      <li>Add <code>"limitations": [...]</code> array matching SentinalAI's pattern (model evaluates URL signals only, not live page DOM, etc.)</li>
+    </ul>
+  </div>
+</div>
+
+
+<h2>Recommended Execution Order</h2>
+<div class="section-intro">
+  <strong>Do these in sequence, not in parallel</strong> — Changes 1 and 6 require a retrain, Change 5 also requires a retrain. Batch them: implement 1+5+6+10 together, run one retrain, then do 2+3+7+9 (no retrain needed), then 4+8 (DB changes, test carefully).
+  <br /><br />
+  <strong>Phase 1 (ML, requires retrain):</strong> Change 1 → 5 → 6 → 10 → retrain → verify holdout metrics<br />
+  <strong>Phase 2 (Logic, no retrain):</strong> Change 2 → 3 → 7 → 9<br />
+  <strong>Phase 3 (DB/persistence):</strong> Change 4 → 8
+</div>
+
+</div>
+<footer>Made with IBM Bob</footer>
+</body>
+</html>

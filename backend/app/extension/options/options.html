@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Malicious URL Detector — Settings</title>
+    <link rel="stylesheet" href="options.css">
+</head>
+<body>
+    <main class="options-container">
+        <header class="options-header">
+            <button id="backBtn" class="back-btn" type="button">← Back</button>
+            <div class="brand-badge">🛡️</div>
+            <div>
+                <h1>Extension Settings</h1>
+                <p>Configure real-time URL scanning, warn-first vs blocking mode, and local API preferences.</p>
+            </div>
+        </header>
+
+        <section class="card">
+            <h2>Protection Controls</h2>
+
+            <label class="toggle-row">
+                <div>
+                    <strong>Real-Time Tab Scanning</strong>
+                    <span>Automatically analyze pages as you browse.</span>
+                </div>
+                <input type="checkbox" id="autoScanEnabled" checked>
+            </label>
+
+            <label class="toggle-row">
+                <div>
+                    <strong>Block &amp; Redirect Malicious Sites</strong>
+                    <span>When enabled, malicious sites redirect to the warning interstitial. Disable for warn-first badge alerts only.</span>
+                </div>
+                <input type="checkbox" id="blockMalicious" checked>
+            </label>
+
+            <label class="toggle-row">
+                <div>
+                    <strong>Pre-Click Link Hover Preview</strong>
+                    <span>Show a compact safety tooltip when hovering over links before clicking.</span>
+                </div>
+                <input type="checkbox" id="linkHoverEnabled" checked>
+            </label>
+
+            <label class="toggle-row">
+                <div>
+                    <strong>Deep Page HTML Content Inspection</strong>
+                    <span>Check page HTML for password forms, hidden iframes, and obfuscated JS during full tab scans.</span>
+                </div>
+                <input type="checkbox" id="fetchContentEnabled" checked>
+            </label>
+
+            <label class="toggle-row">
+                <div>
+                    <strong>Save Scan History</strong>
+                    <span>Store visited URLs (with query strings stripped) for dashboard analytics and PDF reports.</span>
+                </div>
+                <input type="checkbox" id="saveHistoryEnabled" checked>
+            </label>
+
+        </section>
+
+        <section class="card">
+            <div class="summary-header">
+                <h2>Activity Summary</h2>
+                <button id="refreshStatsBtn" class="secondary-btn" type="button">Refresh</button>
+            </div>
+            <div id="optionsKpiGrid" class="kpi-grid">
+                <div class="kpi-box"><span>Total</span><strong id="opt-total">0</strong></div>
+                <div class="kpi-box"><span>Safe</span><strong id="opt-safe">0</strong></div>
+                <div class="kpi-box"><span>Suspicious</span><strong id="opt-suspicious">0</strong></div>
+                <div class="kpi-box"><span>Malicious</span><strong id="opt-malicious">0</strong></div>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Backend API Connection</h2>
+            <label class="field">
+                <span>FastAPI Server URL</span>
+                <input type="url" id="backendUrl" placeholder="http://127.0.0.1:8000">
+            </label>
+            <div class="button-row">
+                <button id="saveBtn" class="primary-btn" type="button">Save Settings</button>
+                <button id="openDashboardBtn" class="secondary-btn" type="button">Open Web Dashboard</button>
+            </div>
+            <p id="saveStatus" class="status-msg hidden"></p>
+        </section>
+    </main>
+    <script src="../scripts/i18n.js"></script>
+    <script src="options.js"></script>
+</body>
+</html>

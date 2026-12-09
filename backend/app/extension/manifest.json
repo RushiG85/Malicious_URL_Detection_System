@@ -1,22 +1,56 @@
 {
   "manifest_version": 3,
   "name": "Malicious URL Detector",
-  "version": "1.0.0",
-  "description": "Detects potentially malicious and phishing URLs using a local security analyzer.",
+  "version": "1.1.0",
+  "description": "Detects potentially malicious and phishing URLs using a local security analyzer with pre-click link previews.",
 
   "permissions": [
     "tabs",
-    "storage"
+    "activeTab",
+    "storage",
+    "webNavigation",
+    "declarativeNetRequest",
+    "alarms"
   ],
 
   "host_permissions": [
-    "http://127.0.0.1:8000/*"
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*",
+    "http://127.0.0.1:8001/*",
+    "http://localhost:8001/*"
+  ],
+
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "static_phishing_rules",
+        "enabled": false,
+        "path": "rules/static-rules.json"
+      }
+    ]
+  },
+
+  "web_accessible_resources": [
+    {
+      "resources": ["pages/warning.html", "pages/warning.js"],
+      "matches": ["<all_urls>"]
+    }
   ],
 
   "action": {
     "default_popup": "popup/popup.html",
     "default_title": "Malicious URL Detector"
   },
+
+  "options_page": "options/options.html",
+
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content/link-hover.js"],
+      "run_at": "document_idle"
+    }
+  ],
 
   "background": {
     "service_worker": "background/background.js"

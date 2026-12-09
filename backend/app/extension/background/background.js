@@ -7,9 +7,94 @@
 // CONFIGURATION
 // ============================================================
 
-const API_BASE_URL = "http://127.0.0.1:8000";
-const API_URL = `${API_BASE_URL}/api/analyze`;
+const DEFAULT_DETECTOR_SETTINGS = {
+    backendUrl: "http://127.0.0.1:8000",
+    autoScanEnabled: true,
+    blockMalicious: true,
+    linkHoverEnabled: true,
+    fetchContentEnabled: false,
+    saveHistoryEnabled: true,
+    language: "en"
+};
 
+const API_FALLBACK_BASES = [
+    "http://127.0.0.1:8000",
+    "http://localhost:8000",
+    "http://127.0.0.1:8001",
+    "http://localhost:8001"
+];
+
+const hoverCache = new Map();
+const HOVER_CACHE_TTL_MS = 120000;
+
+async function getDetectorSettings() {
+    try {
+        const stored = await chrome.storage.local.get("detectorSettings");
+        return {
+            ...DEFAULT_DETECTOR_SETTINGS,
+            ...(stored && stored.detectorSettings ? stored.detectorSettings : {})
+        };
+    } catch {
+        return { ...DEFAULT_DETECTOR_SETTINGS };
+    }
+}
+
+async function fetchApiWithFallback(path, options) {
+    const settings = await getDetectorSettings();
+    const primary = (settings.backendUrl || DEFAULT_DETECTOR_SETTINGS.backendUrl).replace(/\/+$/, "");
+    const bases = [primary, ...API_FALLBACK_BASES].filter(
+        (v, i, a) => v && a.indexOf(v) === i
+    );
+
+    let lastError = null;
+    for (const base of bases) {
+        try {
+            const response = await fetch(`${base}${path}`, options);
+            if (!response.ok) {
+                throw new Error(`Backend returned HTTP ${response.status}`);
+            }
+            return await response.json();
+        } catch (err) {
+            lastError = err;
+        }
+    }
+    throw lastError || new Error("Unable to reach local detection API.");
+}
+
+async function resolveWorkingBaseUrl() {
+    const settings = await getDetectorSettings();
+    const primary = (settings.backendUrl || DEFAULT_DETECTOR_SETTINGS.backendUrl).replace(/\/+$/, "");
+    const bases = [primary, ...API_FALLBACK_BASES].filter(
+        (v, i, a) => v && a.indexOf(v) === i
+    );
+    for (const base of bases) {
+        try {
+            const resp = await fetch(`${base}/health`, { method: "GET", cache: "no-store" });
+            if (resp.ok) return base;
+        } catch {
+            // continue fallback
+        }
+    }
+    return primary;
+}
+
+async function syncDnrRuleset(blockMalicious) {
+    try {
+        if (!chrome.declarativeNetRequest?.updateEnabledRulesets) return;
+        await chrome.declarativeNetRequest.updateEnabledRulesets(
+            blockMalicious
+                ? { enableRulesetIds: ["static_phishing_rules"] }
+                : { disableRulesetIds: ["static_phishing_rules"] }
+        );
+    } catch (err) {
+        warn("Could not sync DNR static ruleset:", err);
+    }
+}
+
+// API_BASE_URL / API_URL are intentionally removed — all backend calls must
+// go through fetchApiWithFallback() which probes 127.0.0.1:8000 →
+// localhost:8000 → 127.0.0.1:8001 → localhost:8001 and reads the user-
+// configured backendUrl from chrome.storage.local.
 const WARNING_PAGE = "pages/warning.html";
 
 const SCAN_DELAY = 350;
@@ -494,47 +579,24 @@ async function analyzeURL(
 
 
     // --------------------------------------------------------
-    // Send request to FastAPI
+    // Send request to FastAPI (with local host/port fallback)
     // --------------------------------------------------------
 
-    const response =
-        await fetch(
-            API_URL,
-            {
-                method: "POST",
-
-                headers: {
-                    "Content-Type":
-                        "application/json"
-                },
-
-                body: JSON.stringify({
-                    url: url
-                })
-            }
-        );
-
-
-    // --------------------------------------------------------
-    // HTTP error
-    // --------------------------------------------------------
-
-    if (
-        !response.ok
-    ) {
-
-        throw new Error(
-            `Backend returned HTTP ${response.status}`
-        );
-    }
-
-
-    // --------------------------------------------------------
-    // JSON result
-    // --------------------------------------------------------
-
-    const result =
-        await response.json();
+    const settings = await getDetectorSettings();
+    const result = await fetchApiWithFallback(
+        "/api/analyze",
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                url: url,
+                fetch_content: Boolean(settings.fetchContentEnabled),
+                save_to_history: settings.saveHistoryEnabled !== false
+            })
+        }
+    );
 
 
     log(
@@ -686,17 +748,20 @@ async function checkURL(
         if (
             status === "MALICIOUS"
         ) {
-
-            log(
-                "MALICIOUS URL detected. Redirecting to warning page."
-            );
-
-
-            // Save exact result before redirect
+            const settings = await getDetectorSettings();
             await saveTabScan(
                 tabId,
                 url,
                 result
+            );
+
+            if (!settings.blockMalicious) {
+                log("MALICIOUS URL detected (warn-first mode: badge only, not blocking).");
+                return result;
+            }
+
+            log(
+                "MALICIOUS URL detected. Redirecting to warning page."
             );
 
 
@@ -888,6 +953,105 @@ chrome.runtime.onMessage.addListener(
 
 
         // ====================================================
+        // PRE-CLICK LINK HOVER PREVIEW
+        // ====================================================
+
+        if (message.action === "checkLinkHover") {
+            const hoverUrl = normalizeURL(message.url);
+            if (!hoverUrl || isUnsupportedURL(hoverUrl)) {
+                sendResponse({ success: false, error: "Unsupported URL." });
+                return false;
+            }
+
+            const cached = hoverCache.get(hoverUrl);
+            if (cached && Date.now() - cached.ts < HOVER_CACHE_TTL_MS) {
+                sendResponse({ success: true, result: cached.result });
+                return false;
+            }
+
+            fetchApiWithFallback("/api/analyze", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    url: hoverUrl,
+                    fetch_content: false,
+                    save_to_history: false
+                })
+            })
+                .then((result) => {
+                    hoverCache.set(hoverUrl, { ts: Date.now(), result });
+                    sendResponse({ success: true, result });
+                })
+                .catch((err) => {
+                    sendResponse({ success: false, error: err.message });
+                });
+
+            return true;
+        }
+
+
+        // ====================================================
+        // FULL ON-DEMAND ANALYSIS (XAI + DOMAIN INTEL)
+        // ====================================================
+
+        if (message.action === "getFullAnalysis") {
+            const targetUrl = normalizeURL(message.url);
+            if (!targetUrl || isUnsupportedURL(targetUrl)) {
+                sendResponse({ success: false, error: "Unsupported URL." });
+                return false;
+            }
+            Promise.all([
+                fetchApiWithFallback("/api/analyze", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        url: targetUrl,
+                        include_explanation: true,
+                        include_domain_intel: true,
+                        save_to_history: false
+                    })
+                }),
+                resolveWorkingBaseUrl()
+            ])
+                .then(([result, baseUrl]) => sendResponse({ success: true, result, baseUrl }))
+                .catch((err) => sendResponse({ success: false, error: err.message }));
+            return true;
+        }
+
+
+        // ====================================================
+        // RESOLVE WORKING BACKEND URL
+        // ====================================================
+
+        if (message.action === "resolveBaseUrl") {
+            resolveWorkingBaseUrl()
+                .then((baseUrl) => sendResponse({ success: true, baseUrl }))
+                .catch((err) => sendResponse({ success: false, error: err.message }));
+            return true;
+        }
+
+
+        // ====================================================
+        // SUBMIT FEEDBACK
+        // ====================================================
+
+        if (message.action === "submitFeedback") {
+            fetchApiWithFallback("/api/feedback", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    url: message.url,
+                    reported_as: message.reported_as,
+                    comment: message.comment || "Extension popup feedback"
+                })
+            })
+                .then((result) => sendResponse({ success: true, result }))
+                .catch((err) => sendResponse({ success: false, error: err.message }));
+            return true;
+        }
+
+
+        // ====================================================
         // GET TAB SCAN
         // ====================================================
         //
@@ -1049,67 +1213,19 @@ chrome.runtime.onMessage.addListener(
 
 
             // ------------------------------------------------
-            // Store one-time permission (persisted to session storage)
+            // Store one-time permission then navigate to original URL
             // ------------------------------------------------
 
-            await saveAllowedUrl(
-                tabId,
-                {
-                    url: url,
-
-                    result: result,
-
-                    timestamp: Date.now()
-                }
-            );
-
-
-            log(
-                "Allowed URL once:",
-                url
-            );
-
-
-            // ------------------------------------------------
-            // Navigate to original URL
-            // ------------------------------------------------
-
-            chrome.tabs.update(
-                tabId,
-                {
-                    url: url
-                }
-            )
-                .then(
-                    () => {
-
-                        sendResponse({
-
-                            success: true,
-
-                            url: url
-                        });
-                    }
-                )
-                .catch(
-                    err => {
-
-                        error(
-                            "Could not continue:",
-                            err
-                        );
-
-
-                        sendResponse({
-
-                            success: false,
-
-                            error:
-                                err.message
-                        });
-                    }
-                );
-
+            saveAllowedUrl(tabId, { url, result, timestamp: Date.now() })
+                .then(() => {
+                    log("Allowed URL once:", url);
+                    return chrome.tabs.update(tabId, { url });
+                })
+                .then(() => sendResponse({ success: true, url }))
+                .catch(err => {
+                    error("Could not continue:", err);
+                    sendResponse({ success: false, error: err.message });
+                });
 
             return true;
         }
@@ -1390,10 +1506,14 @@ chrome.tabs.onUpdated.addListener(
         );
 
 
-        scheduleScan(
-            tabId,
-            url
-        );
+        getDetectorSettings().then((settings) => {
+            if (settings.autoScanEnabled !== false) {
+                scheduleScan(
+                    tabId,
+                    url
+                );
+            }
+        });
     }
 );
 
@@ -1535,8 +1655,60 @@ chrome.runtime.onInstalled.addListener(
                 err
             );
         }
+
+        const settings = await getDetectorSettings();
+        await syncDnrRuleset(Boolean(settings.blockMalicious));
+
+        try {
+            chrome.alarms?.create("hoverCacheCleanup", { periodInMinutes: 10 });
+        } catch {
+            // ignore
+        }
     }
 );
+
+try {
+    chrome.storage?.onChanged?.addListener((changes) => {
+        if (changes.detectorSettings && changes.detectorSettings.newValue) {
+            syncDnrRuleset(Boolean(changes.detectorSettings.newValue.blockMalicious));
+        }
+    });
+} catch {
+    // ignore
+}
+
+try {
+    chrome.alarms?.onAlarm?.addListener((alarm) => {
+        if (alarm.name === "hoverCacheCleanup") {
+            const now = Date.now();
+            for (const [key, entry] of hoverCache.entries()) {
+                if (now - entry.ts > HOVER_CACHE_TTL_MS) {
+                    hoverCache.delete(key);
+                }
+            }
+        }
+    });
+} catch {
+    // ignore
+}
+
+function handleNavigationTrigger(details) {
+    if (!details || details.frameId !== 0 || !details.url) return;
+    const url = normalizeURL(details.url);
+    if (!url || isWarningPage(url) || isUnsupportedURL(url)) return;
+    getDetectorSettings().then((settings) => {
+        if (settings.autoScanEnabled !== false) {
+            scheduleScan(details.tabId, url);
+        }
+    });
+}
+
+try {
+    chrome.webNavigation?.onCommitted?.addListener(handleNavigationTrigger);
+    chrome.webNavigation?.onHistoryStateUpdated?.addListener(handleNavigationTrigger);
+} catch {
+    // ignore
+}
 
 
 // ============================================================

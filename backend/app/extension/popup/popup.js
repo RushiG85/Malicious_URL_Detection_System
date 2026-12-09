@@ -15,6 +15,8 @@ const statusContainer = document.getElementById("status-container");
 const statusIcon = document.getElementById("status-icon");
 const statusText = document.getElementById("status");
 const statusDescription = document.getElementById("status-description");
+const serverStatusEl = document.getElementById("server-status");
+const serverStatusTextEl = document.getElementById("server-status-text");
 
 // RISK SCORE ELEMENTS
 const riskScore = document.getElementById("risk-score");
@@ -26,11 +28,66 @@ const riskRangeDescription = document.getElementById("risk-range-description");
 const reasonsList = document.getElementById("reasons");
 const reasonCount = document.getElementById("reason-count");
 
-// Raw ML display elements have been removed from the popup.
+// RAW ML display removed from default view; on-demand full analysis supported below.
+let latestPopupResult = null;
+let resolvedPopupBaseUrl = null; // resolved lazily via resolveBaseUrl message
 
 // CURRENT TAB
 let activeURL = "";
 let activeTabId = null;
+
+// ── SERVER STATUS ──────────────────────────────────────────
+// Probe the backend health endpoint on popup open and show a
+// green ✓ Online / red ✗ Offline pill in the header.
+function setServerStatus(state) {
+    if (!serverStatusEl || !serverStatusTextEl) return;
+    serverStatusEl.classList.remove(
+        "server-status--checking",
+        "server-status--online",
+        "server-status--offline"
+    );
+    if (state === "online") {
+        serverStatusEl.classList.add("server-status--online");
+        serverStatusTextEl.textContent = "✓ Online";
+    } else if (state === "offline") {
+        serverStatusEl.classList.add("server-status--offline");
+        serverStatusTextEl.textContent = "✗ Offline";
+    } else {
+        serverStatusEl.classList.add("server-status--checking");
+        serverStatusTextEl.textContent = "...";
+    }
+}
+
+async function probeServerStatus() {
+    setServerStatus("checking");
+    const candidates = [
+        "http://127.0.0.1:8000",
+        "http://localhost:8000",
+        "http://127.0.0.1:8001",
+        "http://localhost:8001"
+    ];
+    // Also try user-configured URL first
+    try {
+        const stored = await chrome.storage.local.get("detectorSettings");
+        const configured = stored?.detectorSettings?.backendUrl;
+        if (configured) candidates.unshift(configured.replace(/\/+$/, ""));
+    } catch { /* ignore */ }
+
+    for (const base of [...new Set(candidates)]) {
+        try {
+            const resp = await fetch(`${base}/health`, {
+                method: "GET",
+                cache: "no-store",
+                signal: AbortSignal.timeout(2000)
+            });
+            if (resp.ok) {
+                setServerStatus("online");
+                return;
+            }
+        } catch { /* next */ }
+    }
+    setServerStatus("offline");
+}
 
 // V7.4 FINAL RISK RANGES
 const RISK_RANGES = {
@@ -127,6 +184,7 @@ async function getCurrentTabURL() {
         activeTabId = tab.id;
         activeURL = normalizeURL(tab.url);
 
+        // Populate the editable div with the tab URL
         if (currentURL) {
             currentURL.textContent = activeURL;
         }
@@ -153,7 +211,7 @@ async function getCurrentTabURL() {
         activeTabId = null;
 
         if (currentURL) {
-            currentURL.textContent = "Unable to read current URL";
+            currentURL.textContent = "";
         }
 
         if (connectionStatus) {
@@ -164,6 +222,18 @@ async function getCurrentTabURL() {
         showError(error.message || "Unable to read current URL.");
         return false;
     }
+}
+
+// Read the URL to analyze — prefers the editable div content over activeURL
+// so the user can type a custom URL without leaving the popup.
+function getAnalysisURL() {
+    if (currentURL) {
+        const typed = currentURL.textContent.trim();
+        if (typed && typed !== "Loading..." && typed.length > 3) {
+            return normalizeURL(typed);
+        }
+    }
+    return activeURL;
 }
 
 // GET EXACT TAB SCAN
@@ -575,6 +645,20 @@ function displayResult(data) {
     }
 
     // DEBUG LOGGING
+    latestPopupResult = data;
+    const pdfBtn = document.getElementById("popup-pdf-btn");
+    if (pdfBtn) {
+        if (data.scan_id) {
+            pdfBtn.classList.remove("hidden");
+        } else {
+            pdfBtn.classList.add("hidden");
+        }
+    }
+    const fullPanel = document.getElementById("popup-full-analysis-panel");
+    if (fullPanel) {
+        fullPanel.classList.add("hidden");
+        fullPanel.innerHTML = "";
+    }
     console.log("========================================");
     console.log("[POPUP - V7.4 BACKGROUND RESULT]");
     console.log("URL:", data.url);
@@ -619,14 +703,22 @@ if (analyzeButton) {
 
 // ANALYZE CURRENT URL
 async function analyzeCurrentURL() {
-    if (!activeURL) {
+    // Read from the editable div — allows manual custom URL entry
+    const urlToAnalyze = getAnalysisURL();
+
+    if (!urlToAnalyze) {
         showError("No URL is available for analysis.");
         return;
     }
 
-    if (!isSupportedURL(activeURL)) {
-        showError("This browser page cannot be analyzed.");
+    if (!isSupportedURL(urlToAnalyze)) {
+        showError("This browser page cannot be analyzed. Enter an http/https URL.");
         return;
+    }
+
+    // If the user typed a different URL, update activeURL so the scan tracks correctly
+    if (urlToAnalyze !== activeURL) {
+        activeURL = urlToAnalyze;
     }
 
     if (result) {
@@ -655,7 +747,7 @@ async function analyzeCurrentURL() {
     try {
         const response = await chrome.runtime.sendMessage({
             action: "analyzeURL",
-            url: activeURL,
+            url: urlToAnalyze,
             tabId: activeTabId
         });
 
@@ -696,13 +788,78 @@ async function analyzeCurrentURL() {
 // INITIALIZE POPUP
 document.addEventListener("DOMContentLoaded", async () => {
     console.log("[POPUP] Initializing V7.4 URL Detector");
-    console.log(
-        "[POPUP] Automatic real-time detection remains enabled."
-    );
+
+    // Probe server status immediately (non-blocking)
+    probeServerStatus();
 
     const supported = await getCurrentTabURL();
-
     if (supported) {
         await loadExistingResult();
+    }
+
+    // Enter key on the editable URL div triggers analysis
+    if (currentURL) {
+        currentURL.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                analyzeCurrentURL();
+            }
+        });
+        // Paste plain text only (strip HTML)
+        currentURL.addEventListener("paste", (e) => {
+            e.preventDefault();
+            const text = e.clipboardData.getData("text/plain").trim();
+            document.execCommand("insertText", false, text);
+        });
+    }
+
+    const openSettingsBtn = document.getElementById("open-settings-btn");
+    const openDashboardBtn = document.getElementById("open-dashboard-btn");
+
+    // Helper: resolve backend base URL — works offline (falls back to storage then default)
+    async function getResolvedBase() {
+        if (resolvedPopupBaseUrl) return resolvedPopupBaseUrl;
+        // Try background service worker resolution first
+        try {
+            const resp = await Promise.race([
+                chrome.runtime.sendMessage({ action: "resolveBaseUrl" }),
+                new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 1500))
+            ]);
+            if (resp?.success && resp.baseUrl) {
+                resolvedPopupBaseUrl = resp.baseUrl.replace(/\/+$/, "");
+                return resolvedPopupBaseUrl;
+            }
+        } catch {
+            // service worker timed out or offline — fall through
+        }
+        // Read user-configured URL from storage
+        try {
+            const stored = await chrome.storage.local.get("detectorSettings");
+            if (stored?.detectorSettings?.backendUrl) {
+                resolvedPopupBaseUrl = stored.detectorSettings.backendUrl.replace(/\/+$/, "");
+                return resolvedPopupBaseUrl;
+            }
+        } catch {
+            // ignore
+        }
+        resolvedPopupBaseUrl = "http://127.0.0.1:8000";
+        return resolvedPopupBaseUrl;
+    }
+
+    // Open Settings — works fully offline (no API call)
+    if (openSettingsBtn) {
+        openSettingsBtn.addEventListener("click", () => {
+            if (chrome.runtime.openOptionsPage) {
+                chrome.runtime.openOptionsPage();
+            }
+        });
+    }
+
+    // Open Dashboard
+    if (openDashboardBtn) {
+        openDashboardBtn.addEventListener("click", async () => {
+            const base = await getResolvedBase();
+            chrome.tabs.create({ url: `${base}/dashboard/` });
+        });
     }
 });
