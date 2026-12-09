@@ -1,73 +1,260 @@
 {
-  "generated_at": "2026-12-07T10:00:55.808086+00:00",
+  "generated_at": "2026-12-09T16:23:04.948550+00:00",
   "dataset": "training_urls_v3.csv",
   "sample_size": 25000,
-  "feature_count": 41,
+  "feature_count": 42,
   "split_sizes": {
-    "train": 20001,
-    "validation": 4999
+    "train": 17015,
+    "validation": 4253,
+    "holdout_test": 3732
   },
   "selected_model": "hist_gradient_boosting",
-  "models": {
+  "models_validation": {
     "logistic_regression": {
-      "accuracy": 0.8352,
-      "precision": 0.5091,
-      "recall": 0.758,
-      "f1_score": 0.6091,
-      "roc_auc": 0.8979,
-      "false_positive_rate": 0.1491,
-      "false_negative_rate": 0.242,
+      "accuracy": 0.8349,
+      "precision": 0.4991,
+      "recall": 0.7529,
+      "f1_score": 0.6002,
+      "roc_auc": 0.8894,
+      "false_positive_rate": 0.1489,
+      "false_negative_rate": 0.2471,
       "confusion_matrix": {
-        "tn": 3533,
-        "fp": 619,
-        "fn": 205,
-        "tp": 642
+        "tn": 3024,
+        "fp": 529,
+        "fn": 173,
+        "tp": 527
       }
     },
     "decision_tree": {
-      "accuracy": 0.9464,
-      "precision": 0.8192,
-      "recall": 0.8772,
-      "f1_score": 0.8472,
-      "roc_auc": 0.9526,
-      "false_positive_rate": 0.0395,
-      "false_negative_rate": 0.1228,
+      "accuracy": 0.9208,
+      "precision": 0.7138,
+      "recall": 0.8657,
+      "f1_score": 0.7824,
+      "roc_auc": 0.9477,
+      "false_positive_rate": 0.0684,
+      "false_negative_rate": 0.1343,
       "confusion_matrix": {
-        "tn": 3988,
-        "fp": 164,
-        "fn": 104,
-        "tp": 743
+        "tn": 3310,
+        "fp": 243,
+        "fn": 94,
+        "tp": 606
       }
     },
     "hist_gradient_boosting": {
-      "accuracy": 0.9822,
-      "precision": 0.9834,
-      "recall": 0.9103,
-      "f1_score": 0.9454,
-      "roc_auc": 0.9865,
-      "false_positive_rate": 0.0031,
-      "false_negative_rate": 0.0897,
+      "accuracy": 0.9791,
+      "precision": 0.9811,
+      "recall": 0.89,
+      "f1_score": 0.9333,
+      "roc_auc": 0.9818,
+      "false_positive_rate": 0.0034,
+      "false_negative_rate": 0.11,
       "confusion_matrix": {
-        "tn": 4139,
-        "fp": 13,
-        "fn": 76,
-        "tp": 771
+        "tn": 3541,
+        "fp": 12,
+        "fn": 77,
+        "tp": 623
       }
     },
     "random_forest": {
-      "accuracy": 0.97,
-      "precision": 0.9616,
-      "recall": 0.8571,
-      "f1_score": 0.9064,
-      "roc_auc": 0.9756,
-      "false_positive_rate": 0.007,
-      "false_negative_rate": 0.1429,
+      "accuracy": 0.9591,
+      "precision": 0.9488,
+      "recall": 0.7943,
+      "f1_score": 0.8647,
+      "roc_auc": 0.9635,
+      "false_positive_rate": 0.0084,
+      "false_negative_rate": 0.2057,
       "confusion_matrix": {
-        "tn": 4123,
-        "fp": 29,
-        "fn": 121,
-        "tp": 726
+        "tn": 3523,
+        "fp": 30,
+        "fn": 144,
+        "tp": 556
+      }
+    },
+    "xgboost": {
+      "accuracy": 0.977,
+      "precision": 0.9808,
+      "recall": 0.8771,
+      "f1_score": 0.9261,
+      "roc_auc": 0.9799,
+      "false_positive_rate": 0.0034,
+      "false_negative_rate": 0.1229,
+      "confusion_matrix": {
+        "tn": 3541,
+        "fp": 12,
+        "fn": 86,
+        "tp": 614
       }
     }
-  }
+  },
+  "models_holdout": {
+    "logistic_regression": {
+      "accuracy": 0.854,
+      "precision": 0.596,
+      "recall": 0.8117,
+      "f1_score": 0.6873,
+      "roc_auc": 0.9244,
+      "false_positive_rate": 0.1356,
+      "false_negative_rate": 0.1883,
+      "confusion_matrix": {
+        "tn": 2588,
+        "fp": 406,
+        "fn": 139,
+        "tp": 599
+      }
+    },
+    "decision_tree": {
+      "accuracy": 0.9274,
+      "precision": 0.7718,
+      "recall": 0.8984,
+      "f1_score": 0.8303,
+      "roc_auc": 0.9572,
+      "false_positive_rate": 0.0655,
+      "false_negative_rate": 0.1016,
+      "confusion_matrix": {
+        "tn": 2798,
+        "fp": 196,
+        "fn": 75,
+        "tp": 663
+      }
+    },
+    "hist_gradient_boosting": {
+      "accuracy": 0.981,
+      "precision": 0.9826,
+      "recall": 0.9201,
+      "f1_score": 0.9503,
+      "roc_auc": 0.9908,
+      "false_positive_rate": 0.004,
+      "false_negative_rate": 0.0799,
+      "confusion_matrix": {
+        "tn": 2982,
+        "fp": 12,
+        "fn": 59,
+        "tp": 679
+      }
+    },
+    "random_forest": {
+      "accuracy": 0.9665,
+      "precision": 0.9609,
+      "recall": 0.8659,
+      "f1_score": 0.9109,
+      "roc_auc": 0.9754,
+      "false_positive_rate": 0.0087,
+      "false_negative_rate": 0.1341,
+      "confusion_matrix": {
+        "tn": 2968,
+        "fp": 26,
+        "fn": 99,
+        "tp": 639
+      }
+    },
+    "xgboost": {
+      "accuracy": 0.9812,
+      "precision": 0.9897,
+      "recall": 0.9146,
+      "f1_score": 0.9507,
+      "roc_auc": 0.9881,
+      "false_positive_rate": 0.0023,
+      "false_negative_rate": 0.0854,
+      "confusion_matrix": {
+        "tn": 2987,
+        "fp": 7,
+        "fn": 63,
+        "tp": 675
+      }
+    }
+  },
+  "models": {
+    "logistic_regression": {
+      "accuracy": 0.8349,
+      "precision": 0.4991,
+      "recall": 0.7529,
+      "f1_score": 0.6002,
+      "roc_auc": 0.8894,
+      "false_positive_rate": 0.1489,
+      "false_negative_rate": 0.2471,
+      "confusion_matrix": {
+        "tn": 3024,
+        "fp": 529,
+        "fn": 173,
+        "tp": 527
+      }
+    },
+    "decision_tree": {
+      "accuracy": 0.9208,
+      "precision": 0.7138,
+      "recall": 0.8657,
+      "f1_score": 0.7824,
+      "roc_auc": 0.9477,
+      "false_positive_rate": 0.0684,
+      "false_negative_rate": 0.1343,
+      "confusion_matrix": {
+        "tn": 3310,
+        "fp": 243,
+        "fn": 94,
+        "tp": 606
+      }
+    },
+    "hist_gradient_boosting": {
+      "accuracy": 0.9791,
+      "precision": 0.9811,
+      "recall": 0.89,
+      "f1_score": 0.9333,
+      "roc_auc": 0.9818,
+      "false_positive_rate": 0.0034,
+      "false_negative_rate": 0.11,
+      "confusion_matrix": {
+        "tn": 3541,
+        "fp": 12,
+        "fn": 77,
+        "tp": 623
+      }
+    },
+    "random_forest": {
+      "accuracy": 0.9591,
+      "precision": 0.9488,
+      "recall": 0.7943,
+      "f1_score": 0.8647,
+      "roc_auc": 0.9635,
+      "false_positive_rate": 0.0084,
+      "false_negative_rate": 0.2057,
+      "confusion_matrix": {
+        "tn": 3523,
+        "fp": 30,
+        "fn": 144,
+        "tp": 556
+      }
+    },
+    "xgboost": {
+      "accuracy": 0.977,
+      "precision": 0.9808,
+      "recall": 0.8771,
+      "f1_score": 0.9261,
+      "roc_auc": 0.9799,
+      "false_positive_rate": 0.0034,
+      "false_negative_rate": 0.1229,
+      "confusion_matrix": {
+        "tn": 3541,
+        "fp": 12,
+        "fn": 86,
+        "tp": 614
+      }
+    }
+  },
+  "calibrated_thresholds": {
+    "safe_max": 49,
+    "suspicious_max": 84,
+    "malicious_min": 85,
+    "uncertain_prob_low": 0.35,
+    "uncertain_prob_high": 0.65,
+    "validation_p10_score": 0.1,
+    "validation_p50_score": 1.02,
+    "validation_p90_score": 97.92
+  },
+  "limitations": [
+    "Model evaluates URL structure and lexical signals only \u2014 not live page DOM or JavaScript execution.",
+    "Training dataset may not represent the full diversity of real-world phishing campaigns.",
+    "Very new phishing domains or novel obfuscation techniques may evade detection until retrain.",
+    "Short URL resolution is handled by the rule engine, not the ML model.",
+    "Model performance may degrade if deployed against a significantly different URL distribution."
+  ]
 }

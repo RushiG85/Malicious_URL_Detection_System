@@ -180,7 +180,15 @@ def check_urlhaus(url: str) -> Optional[dict]:
 
         with httpx.Client(timeout=2.5) as client:
             resp = client.post(endpoint, data={"url": url}, headers=headers)
-            if resp.status_code == 200:
+            if resp.status_code == 429:
+                # Rate-limited — absence from a rate-limited feed is NOT proof of safety.
+                logger.debug("URLhaus rate-limited (429) for %r", url)
+                result = {
+                    "listed": None,          # None = unknown, not False
+                    "rate_limited": True,
+                    "source": "urlhaus",
+                }
+            elif resp.status_code == 200:
                 data = resp.json()
                 if data.get("query_status") == "ok":
                     result = {

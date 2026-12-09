@@ -290,6 +290,8 @@ FEATURE_NAMES = [
     "brand_impersonation",
 
     "suspicious_domain_structure",
+
+    "hostname_entropy",
 ]
 
 
@@ -3394,7 +3396,7 @@ def save_model(
             {
 
                 "feature_count":
-                    41,
+                    42,
 
                 "character_tfidf":
                     False,
@@ -3486,7 +3488,7 @@ def main():
     )
 
     print(
-        "  41 existing V6 features"
+        "  42 existing V6 features"
     )
 
     print(

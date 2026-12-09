@@ -134,29 +134,16 @@ const maliciousScans = document.getElementById(
 );
 
 // ============================================================
-// DOMAIN INTEL, BENCHMARK & SUMMARY BOX ELEMENTS
+// DOMAIN INTEL & SUMMARY BOX ELEMENTS
 // ============================================================
 
 const intelBadges = document.getElementById("intel-badges");
 const resultInfoPanel = document.getElementById("result-info-panel");
 const domainIntelSection = document.getElementById("domain-intel-section");
 const domainIntelGrid = document.getElementById("domain-intel-grid");
-const activeModelBadge = document.getElementById("active-model-badge");
-const benchmarkBody = document.getElementById("benchmark-body");
 const summaryInfoBoxes = document.getElementById("summary-info-boxes");
 const boxDomainAgeValue = document.getElementById("box-domain-age-value");
 const boxScanTimeValue = document.getElementById("box-scan-time-value");
-// box-html-value removed from HTML
-const boxHtmlValue = null;
-
-// Elements removed from HTML — kept as null so legacy guard clauses (if x) don't throw ReferenceErrors.
-const downloadPdfButton = null;
-const xaiSection = null;
-const xaiBars = null;
-const xaiSubtitle = null;
-const xaiLimitation = null;
-const feedbackSection = null;
-const feedbackStatus = null;
 
 let latestAnalysisResult = null;
 
@@ -1074,6 +1061,36 @@ function updatePrecautions(
         return;
     }
 
+    // ========================================================
+    // INCONCLUSIVE — show moderate caution advice
+    // ========================================================
+
+    if (
+        status === "INCONCLUSIVE"
+    ) {
+
+        precautionsSection.classList.remove(
+            "hidden"
+        );
+
+        const precautions = [
+            "The system could not make a confident determination about this URL.",
+            "Do not enter passwords, OTPs, or sensitive personal information.",
+            "Verify the website address independently before continuing.",
+            "If you are unsure, access the intended service through an official bookmark or trusted link."
+        ];
+
+        precautions.forEach(
+            (precaution) => {
+                const li = document.createElement("li");
+                li.textContent = precaution;
+                precautionsList.appendChild(li);
+            }
+        );
+
+        return;
+    }
+
 
     // ========================================================
     // SHOW FOR SUSPICIOUS / MALICIOUS
@@ -1445,6 +1462,13 @@ function updateRiskVisualization(
 
             riskDescription.textContent =
                 "This URL contains multiple characteristics associated with potentially malicious activity.";
+
+        } else if (
+            status === "INCONCLUSIVE"
+        ) {
+
+            riskDescription.textContent =
+                "Uncertain — ML confidence is too low to make a definitive determination. Proceed with caution.";
 
         } else {
 
@@ -2299,68 +2323,6 @@ function renderAnalyticsCharts(data) {
     }
 }
 
-async function loadModelBenchmark() {
-    if (!benchmarkBody) {
-        return;
-    }
-    try {
-        if (!apiBaseResolved) {
-            await checkAPIStatus({ refreshStatsOnReconnect: false });
-        }
-        const response = await fetch(`${API_BASE_URL}/api/system/metrics`, {
-            method: "GET",
-            cache: "no-store"
-        });
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-        }
-        const data = await response.json();
-        if (activeModelBadge) {
-            activeModelBadge.textContent = `Active: ${safeText(data.model_type, "RandomForest")} ${safeText(data.model_version, "V7.4")} (${data.feature_count || 41} features)`;
-        }
-        const models = data.benchmark && data.benchmark.models ? data.benchmark.models : null;
-        if (!models) {
-            benchmarkBody.innerHTML = `<span class="chart-empty">No benchmark report found. Run benchmark_models.py to populate.</span>`;
-            return;
-        }
-        const rowsHtml = Object.entries(models)
-            .map(([name, m]) => {
-                const isBest = data.benchmark.selected_model === name;
-                return `
-                    <tr>
-                        <td><strong>${safeText(name)}</strong>${isBest ? ' <span class="intel-badge good">Top Benchmark</span>' : ""}</td>
-                        <td>${((Number(m.accuracy) || 0) * 100).toFixed(2)}%</td>
-                        <td>${((Number(m.precision) || 0) * 100).toFixed(2)}%</td>
-                        <td>${((Number(m.recall) || 0) * 100).toFixed(2)}%</td>
-                        <td>${((Number(m.f1_score) || 0) * 100).toFixed(2)}%</td>
-                        <td>${Number(m.roc_auc || 0).toFixed(4)}</td>
-                        <td>${((Number(m.false_positive_rate) || 0) * 100).toFixed(2)}%</td>
-                    </tr>
-                `;
-            })
-            .join("");
-        benchmarkBody.innerHTML = `
-            <table class="benchmark-table">
-                <thead>
-                    <tr>
-                        <th>Model</th>
-                        <th>Accuracy</th>
-                        <th>Precision</th>
-                        <th>Recall</th>
-                        <th>F1 Score</th>
-                        <th>ROC-AUC</th>
-                        <th>False Positive Rate</th>
-                    </tr>
-                </thead>
-                <tbody>${rowsHtml}</tbody>
-            </table>
-        `;
-    } catch (error) {
-        benchmarkBody.innerHTML = `<span class="chart-empty">Model benchmark unavailable while API is offline.</span>`;
-    }
-}
-
-
 // ============================================================
 // ENTER KEY SUPPORT
 // ============================================================
@@ -2410,8 +2372,6 @@ document.addEventListener(
         await checkAPIStatus({ refreshStatsOnReconnect: false });
 
         await loadStatistics();
-
-        await loadModelBenchmark();
 
         /*
          * Check backend connection every 5 seconds.

@@ -1705,29 +1705,33 @@ body.dark-mode
 .page-title {
     display: flex;
 
-    align-items: flex-start;
+    align-items: center;
 
     justify-content: space-between;
 
-    gap: 20px;
+    gap: 16px;
 
     margin-bottom: 22px;
 }
 
 
-/* ── Scan History info box (teal accent, contrasts with red danger button) ── */
+/* ── Scan History info box — compact, balanced against Clear History button ── */
 .scan-history-box {
     background: linear-gradient(135deg, #f0fdfa, #ecfeff);
     border: 1px solid #99f6e4;
-    border-radius: 14px;
-    padding: 16px 20px;
-    box-shadow: 0 4px 14px rgba(20, 184, 166, 0.09);
+    border-radius: 11px;
+    padding: 10px 16px;
+    box-shadow: 0 2px 8px rgba(20, 184, 166, 0.08);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
 }
 
 .scan-history-box p {
-    font-size: 13px;
+    font-size: 12px;
     color: #0f766e;
-    margin-top: 6px;
+    margin-top: 4px;
 }
 
 
@@ -1736,13 +1740,13 @@ body.dark-mode
 
     align-items: center;
 
-    gap: 11px;
+    gap: 8px;
 }
 
 
 .history-title-icon {
-    width: 38px;
-    height: 38px;
+    width: 28px;
+    height: 28px;
 
     display: flex;
 
@@ -1750,21 +1754,23 @@ body.dark-mode
 
     justify-content: center;
 
-    border-radius: 11px;
+    border-radius: 8px;
 
     background: linear-gradient(135deg, #ccfbf1, #cffafe);
 
     color: #0f766e;
 
-    font-size: 18px;
+    font-size: 14px;
 
     border: 1px solid #99f6e4;
 
-    box-shadow: 0 5px 15px rgba(20, 184, 166, 0.12);
+    flex-shrink: 0;
 }
 
 .scan-history-box .history-title-row h2 {
     color: #134e4a;
+    font-size: 15px;
+    font-weight: 700;
 }
 
 
@@ -3351,28 +3357,6 @@ body.dark-mode .lang-select {
     min-height: 110px;
     display: flex;
     align-items: center;
-}
-
-.benchmark-card {
-    margin-bottom: 24px;
-}
-
-.benchmark-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 12.5px;
-}
-
-.benchmark-table th,
-.benchmark-table td {
-    padding: 8px 10px;
-    text-align: left;
-    border-bottom: 1px solid #e2e8f0;
-}
-
-body.dark-mode .benchmark-table th,
-body.dark-mode .benchmark-table td {
-    border-bottom-color: #1f2937;
 }
 
 .result-status.inconclusive,

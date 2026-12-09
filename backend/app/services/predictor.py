@@ -124,6 +124,9 @@ DECISION_THRESHOLDS = {
     "suspicious_max_score": 84,
     "malicious_min_score": 85,
     "malicious_max_score": 100,
+    # INCONCLUSIVE: ML probability band where the model is uncertain
+    "uncertain_prob_low": 0.35,
+    "uncertain_prob_high": 0.65,
 }
 
 # Backwards-compatible name used by existing response fields.
@@ -960,6 +963,18 @@ def classify_url(
     ):
         return "SUSPICIOUS"
 
+    # 9b. INCONCLUSIVE: ML probability is in the uncertain band (0.35–0.49)
+    # This fires AFTER the SUSPICIOUS check so it only catches the sub-threshold
+    # range (0.35–0.49). Returning SAFE here would be overconfident — the model
+    # genuinely cannot decide.
+    if (
+        DECISION_THRESHOLDS["uncertain_prob_low"] <= ml_probability < DECISION_THRESHOLDS["ml_suspicious"]
+        and security_score < DECISION_THRESHOLDS["security_suspicious"]
+        and not structural_danger
+        and not brand_impersonation
+    ):
+        return "INCONCLUSIVE"
+
     # 10. Safe.
     return "SAFE"
 
@@ -972,17 +987,16 @@ def calculate_risk_score(
     ml_probability: float,
     security_score: int,
     status: str,
-    threat_score: float = 0.0,
+    threat_score: "float | None" = None,
 ) -> int:
     """Calculate a status-consistent risk score.
 
     Uses the transparent weighted formula:
         R = w_ml · M  +  w_threat · T  +  w_domain · D
 
-    where:
-        M = ML phishing probability (0-100)
-        T = Threat intelligence score (0-100); 0 = no threat feed match
-        D = Domain indicator risk (0-100); derived from security_score (0-20 → 0-100)
+    When threat_score is None (no threat feed match / feed unavailable),
+    the threat weight is redistributed to ml and domain proportionally
+    instead of using T=0 which would deflate the score unfairly.
 
     Weights come from config.py (env-overridable):
         w_ml     = RISK_WEIGHT_ML     (default 0.50)
@@ -991,39 +1005,52 @@ def calculate_risk_score(
     """
     ml_probability = _clamp(ml_probability)
 
-    # Normalise weights so they always sum to 1.0 even if env vars are misconfigured
+    # Base weights from config
     w_ml     = max(0.0, settings.risk_weight_ml)
     w_threat = max(0.0, settings.risk_weight_threat)
     w_domain = max(0.0, settings.risk_weight_domain)
-    total_w  = w_ml + w_threat + w_domain or 1.0
-    w_ml, w_threat, w_domain = w_ml / total_w, w_threat / total_w, w_domain / total_w
 
     # M: ML component (0-100)
     M = ml_probability * 100.0
 
-    # T: Threat intelligence component (0-100)
-    T = float(max(0.0, min(100.0, threat_score)))
-
     # D: Domain indicator risk — convert security_score (0-20) to 0-100 scale
     D = min(max(float(security_score), 0.0), 20.0) / 20.0 * 100.0
 
+    if threat_score is None:
+        # Renormalize: redistribute threat weight across ml + domain proportionally
+        # so absence of a threat feed hit doesn't artificially lower the score.
+        total_w = (w_ml + w_domain) or 1.0
+        w_ml_n  = w_ml  / total_w
+        w_dom_n = w_domain / total_w
+        weighted = w_ml_n * M + w_dom_n * D
+    else:
+        # T: Threat intelligence component (0-100)
+        T = float(max(0.0, min(100.0, threat_score)))
+        total_w = w_ml + w_threat + w_domain or 1.0
+        w_ml_n  = w_ml    / total_w
+        w_thr_n = w_threat / total_w
+        w_dom_n = w_domain / total_w
+        weighted = w_ml_n * M + w_thr_n * T + w_dom_n * D
+
     if status == "MALICIOUS":
         # Keep useful variation within 85-100
-        confidence = max(ml_probability, D / 100.0, T / 100.0)
+        T_val = float(threat_score) if threat_score is not None else 0.0
+        confidence = max(ml_probability, D / 100.0, T_val / 100.0)
         risk = DECISION_THRESHOLDS["malicious_min_score"] + 15.0 * confidence
         return int(round(min(
             DECISION_THRESHOLDS["malicious_max_score"],
             max(float(DECISION_THRESHOLDS["malicious_min_score"]), risk),
         )))
 
-    # Transparent weighted formula
-    risk = w_ml * M + w_threat * T + w_domain * D
+    if status == "INCONCLUSIVE":
+        # Clamp into the uncertain band 40-55
+        risk = max(40.0, min(55.0, weighted))
+        return int(round(risk))
 
     if status == "SUSPICIOUS":
-        risk = max(risk, DECISION_THRESHOLDS["suspicious_min_score"])
-        risk = min(risk, DECISION_THRESHOLDS["suspicious_max_score"])
+        risk = max(float(DECISION_THRESHOLDS["suspicious_min_score"]), min(float(DECISION_THRESHOLDS["suspicious_max_score"]), weighted))
     else:
-        risk = min(risk, DECISION_THRESHOLDS["safe_max_score"])
+        risk = min(weighted, float(DECISION_THRESHOLDS["safe_max_score"]))
 
     return int(round(max(0.0, min(100.0, risk))))
 
@@ -1172,6 +1199,12 @@ def predict_url(url: str) -> Dict[str, Any]:
             reasons.insert(0, "Machine learning model detected suspicious characteristics")
         else:
             reasons.insert(0, "URL contains security characteristics requiring caution")
+    elif status == "INCONCLUSIVE":
+        reasons.insert(0, (
+            "ML confidence is in the uncertain range (35–65%) with no strong structural "
+            "indicators — the system cannot make a definitive safe/unsafe determination. "
+            "Treat with caution."
+        ))
     elif status == "SAFE" and not reasons:
         reasons.append("No strong malicious indicators were detected")
 

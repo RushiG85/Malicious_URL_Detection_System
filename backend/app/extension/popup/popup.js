@@ -480,7 +480,8 @@ function displayResult(data) {
         statusContainer.classList.remove(
             "safe",
             "suspicious",
-            "malicious"
+            "malicious",
+            "inconclusive"
         );
     }
 
@@ -529,6 +530,22 @@ function displayResult(data) {
         if (statusDescription) {
             statusDescription.textContent =
                 "This URL may be malicious or phishing.";
+        }
+    }
+
+    // INCONCLUSIVE
+    else if (status === "INCONCLUSIVE") {
+        if (statusContainer) {
+            statusContainer.classList.add("inconclusive");
+        }
+
+        if (statusIcon) {
+            statusIcon.textContent = "🔎";
+        }
+
+        if (statusDescription) {
+            statusDescription.textContent =
+                "Confidence too low for a definitive verdict. Proceed with caution.";
         }
     }
 

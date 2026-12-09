@@ -5,6 +5,15 @@ from collections import Counter
 from urllib.parse import unquote, urlparse
 
 
+def _shannon_entropy(text: str) -> float:
+    """Return the Shannon entropy (bits) of a string. Returns 0.0 for empty input."""
+    if not text:
+        return 0.0
+    counter = Counter(text)
+    n = len(text)
+    return -sum((v / n) * math.log2(v / n) for v in counter.values())
+
+
 # ============================================================
 # SUSPICIOUS KEYWORDS
 # ============================================================
@@ -740,6 +749,9 @@ def extract_url_features(
         )
     )
 
+    # Hostname entropy — continuous DGA signal fed directly to ML model
+    hostname_entropy = _shannon_entropy(cleaned_hostname)
+
     # ========================================================
     # RETURN FEATURES
     # ========================================================
@@ -876,6 +888,9 @@ def extract_url_features(
 
         "suspicious_domain_structure":
             suspicious_domain_structure,
+
+        "hostname_entropy":
+            hostname_entropy,
     }
 
     return features
@@ -968,4 +983,6 @@ FEATURE_NAMES = [
     "brand_impersonation",
 
     "suspicious_domain_structure",
+
+    "hostname_entropy",
 ]

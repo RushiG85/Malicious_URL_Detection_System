@@ -108,16 +108,6 @@ class URLRequest(BaseModel):
     )
 
 
-class FeedbackRequest(BaseModel):
-    url: str = Field(..., min_length=1, max_length=2048, description="URL being reported")
-    reported_as: str = Field(..., description="'safe' or 'malicious'")
-    comment: str = Field(default="", max_length=500, description="Optional user comment")
-
-
-class AddTrustedDomainRequest(BaseModel):
-    domain: str = Field(..., min_length=3, max_length=253, description="Registered domain to trust")
-
-
 # ---------------------------------------------------------------------------
 # LRU result cache
 # ---------------------------------------------------------------------------
@@ -244,11 +234,11 @@ def _inspect_page_content(url: str, registered_domain: str) -> tuple[int, list[s
 # ---------------------------------------------------------------------------
 
 def _normalize_status(value) -> str:
-    """Map any status/prediction value to one of SAFE / SUSPICIOUS / MALICIOUS / UNKNOWN."""
+    """Map any status/prediction value to one of SAFE / SUSPICIOUS / MALICIOUS / INCONCLUSIVE / UNKNOWN."""
     if value is None:
         return "UNKNOWN"
     s = str(value).strip().upper()
-    if s in ("PHISHING", "DANGEROUS"):
+    if s in ("PHISHING", "DANGEROUS", "UNSAFE"):
         return "MALICIOUS"
     if s == "LEGITIMATE":
         return "SAFE"
@@ -277,15 +267,17 @@ def _build_final_decision(rule_result: dict, ml_result: dict) -> dict:
     This function enforces that the risk score stays inside the correct band for
     each status and assembles the common decision fields.
     """
+    _VALID_STATUSES = {"SAFE", "SUSPICIOUS", "MALICIOUS", "INCONCLUSIVE"}
+
     status = _normalize_status(
         ml_result.get("status")
         or ml_result.get("final_status")
         or ml_result.get("prediction")
         or "UNKNOWN"
     )
-    if status not in {"SAFE", "SUSPICIOUS", "MALICIOUS"}:
+    if status not in _VALID_STATUSES:
         status = _normalize_status(rule_result.get("status", "SUSPICIOUS"))
-    if status not in {"SAFE", "SUSPICIOUS", "MALICIOUS"}:
+    if status not in _VALID_STATUSES:
         status = "SUSPICIOUS"
 
     risk = _clamp_score(ml_result.get("risk_score", rule_result.get("risk_score", 50)))
@@ -294,6 +286,9 @@ def _build_final_decision(rule_result: dict, ml_result: dict) -> dict:
         risk = min(risk, thr["safe_max_score"])
     elif status == "SUSPICIOUS":
         risk = max(thr["suspicious_min_score"], min(thr["suspicious_max_score"], risk))
+    elif status == "INCONCLUSIVE":
+        # INCONCLUSIVE sits in 40–55 — uncertain, not clean, not flagged
+        risk = max(40, min(55, risk))
     else:
         risk = max(thr["malicious_min_score"], min(thr["malicious_max_score"], risk))
 
@@ -439,11 +434,14 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
         if gsb_flagged:
             reasons.insert(0, "Google Safe Browsing: URL found in threat database")
 
-        urlhaus_flagged = bool(urlhaus_result and urlhaus_result.get("listed"))
+        urlhaus_flagged = bool(urlhaus_result and urlhaus_result.get("listed") is True)
+        urlhaus_rate_limited = bool(urlhaus_result and urlhaus_result.get("rate_limited"))
         if urlhaus_flagged:
             source_name = urlhaus_result.get("source", "URLhaus")
             threat_name = urlhaus_result.get("threat", "malicious")
             reasons.insert(0, f"Threat feed match ({source_name}): {threat_name}")
+        elif urlhaus_rate_limited:
+            reasons.append("URLhaus threat feed rate-limited — reputation UNKNOWN, treat with caution")
 
         confirmed_threat = gsb_flagged or urlhaus_flagged
 

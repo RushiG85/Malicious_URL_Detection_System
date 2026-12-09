@@ -7,7 +7,7 @@ Model:
     V7.4 Random Forest
 
 Features:
-    41 V6 security-focused features
+    42 V6 security-focused features
 
 Architecture:
     Random Forest + deterministic security policy
@@ -132,6 +132,7 @@ EXPECTED_FEATURE_NAMES = [
     "path_keyword_ratio",
     "brand_impersonation",
     "suspicious_domain_structure",
+    "hostname_entropy",
 ]
 
 
@@ -2181,10 +2182,10 @@ def load_model():
     # FEATURE COUNT
     # -------------------------------------------------------------------------
 
-    if len(feature_names) != 41:
+    if len(feature_names) != 42:
 
         raise RuntimeError(
-            "Expected exactly 41 model features, "
+            "Expected exactly 42 model features, "
             f"but found {len(feature_names)}."
         )
 
@@ -2196,13 +2197,13 @@ def load_model():
 
     if (
         model_feature_count is not None
-        and model_feature_count != 41
+        and model_feature_count != 42
     ):
 
         raise RuntimeError(
             "Random Forest expects "
             f"{model_feature_count} features, "
-            "but V7.4 requires 41."
+            "but V7.4 requires 42."
         )
 
     # -------------------------------------------------------------------------
@@ -2260,7 +2261,7 @@ def load_model():
 
             raise RuntimeError(
                 "Model feature names do not match "
-                "the expected 41 V6 features."
+                "the expected 42 V6 features."
             )
 
         print(
@@ -2316,7 +2317,7 @@ def main():
     )
 
     print(
-        "  41 V6 security-focused features"
+        "  42 V6 security-focused features"
     )
 
     print(

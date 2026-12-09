@@ -325,6 +325,16 @@ body {
     color: #be123c;
 }
 
+/* INCONCLUSIVE — amber/sky tone, distinct from SUSPICIOUS amber */
+.status-container.inconclusive {
+    background: #f0f9ff;
+    border-color: #bae6fd;
+}
+
+.status-container.inconclusive .status {
+    color: #0369a1;
+}
+
 /* =========================================================
    RISK SCORE BAR
    SAFE:       0–49

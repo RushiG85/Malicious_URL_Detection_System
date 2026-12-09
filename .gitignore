@@ -1,4 +1,8 @@
-ï»¿# Python
+# ============================================================
+# Malicious URL Detection System — .gitignore
+# ============================================================
+
+# --- Python ---
 __pycache__/
 *.py[cod]
 *.pyo
@@ -9,38 +13,44 @@ __pycache__/
 dist/
 build/
 
-# Virtual environment
-Malicious_URL_Detection
+# --- Virtual environments ---
+Malicious_URL_Detection/
 malicious_url_env/
 venv/
 .venv/
 env/
-.env.example
 
-# Environment / secrets
+# --- Environment / secrets ---
 .env
 .env.*
 !.env.example
-.env.example
 
-# Runtime database (created automatically on first run)
+# --- Runtime database (auto-created on first run) ---
 data/scan_history.db
 data/*.db
 data/*.sqlite
 
-# ML model (large binary â€” use Git LFS if needed)
+# --- ML model binaries (large — use Git LFS if needed) ---
 ml/saved_models/*.pkl
 ml/saved_models/*.pkl.bak
 ml/saved_models/*.joblib
 
-# Test / coverage artefacts
+# --- ML intermediate / raw datasets (large) ---
+ml/dataset/prepared/combined_urls.csv
+ml/dataset/prepared/combined_urls_v3.csv
+ml/dataset/PhiUSIIL_Phishing_URL_Dataset.csv
+
+# --- Chrome extension auto-generated cache ---
+backend/app/extension/_metadata/
+
+# --- Test / coverage artefacts ---
 .pytest_cache/
 test_results/
 htmlcov/
 .coverage
 coverage.xml
 
-# IDE / OS
+# --- IDE / OS ---
 .vscode/
 .idea/
 *.swp
