@@ -39,7 +39,6 @@ from backend.app.api.routers.feedback import (
 from backend.app.api.routers.history import (
     delete_scan_history,
     delete_single_scan,
-    download_scan_pdf_report,
     router as history_router,
     scan_history,
     scan_statistics,
@@ -653,7 +652,6 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
             "domain_age_days": domain_age,
             "domain_intelligence": domain_intel,
             "explanation": explanation,
-            "pdf_report_url": f"/api/history/{scan_id}/report" if scan_id else None,
             "elapsed_ms": elapsed_ms,
         }
 

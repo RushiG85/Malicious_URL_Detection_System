@@ -1,20 +1,18 @@
 # backend/app/api/routers/history.py
-"""Scan history, statistics, deletion, and PDF report routes."""
+"""Scan history and statistics routes."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, HTTPException, Query
 
 from backend.app.database.db import (
     clear_scan_history,
     delete_scan_by_id,
-    get_scan_by_id,
     get_scan_history,
     get_scan_statistics,
 )
-from backend.app.services.pdf_report import generate_scan_pdf_report
 
-router = APIRouter(tags=["History & Reports"])
+router = APIRouter(tags=["History"])
 
 
 @router.get("/history")
@@ -72,24 +70,3 @@ def delete_single_scan(scan_id: int):
         )
 
 
-@router.get("/history/{scan_id}/report")
-def download_scan_pdf_report(scan_id: int):
-    """Generate and download an A4 PDF security report for a saved scan."""
-    try:
-        record = get_scan_by_id(scan_id)
-        if not record:
-            raise HTTPException(status_code=404, detail="Scan record not found.")
-        pdf_bytes = generate_scan_pdf_report(record)
-        return Response(
-            content=pdf_bytes,
-            media_type="application/pdf",
-            headers={
-                "Content-Disposition": f'attachment; filename="url-security-report-{scan_id}.pdf"'
-            },
-        )
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500, detail=f"Unable to generate PDF report: {exc}"
-        )
