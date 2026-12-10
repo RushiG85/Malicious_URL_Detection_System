@@ -1,0 +1,964 @@
+
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Malicious URL Detection System — Final Project Report</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.65;
+    color: #1f2328;
+    background: #ffffff;
+  }
+  .page { max-width: 760px; margin: 0 auto; padding: 32px 24px 48px; }
+
+  /* ---- Header ---- */
+  .header {
+    border-bottom: 2px solid #3b82d4;
+    padding-bottom: 20px;
+    margin-bottom: 32px;
+  }
+  .header-badge {
+    display: inline-block;
+    background: #3b82d4;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    padding: 3px 10px;
+    border-radius: 3px;
+    margin-bottom: 10px;
+    text-transform: uppercase;
+  }
+  .header h1 { font-size: 26px; font-weight: 700; color: #1f2328; margin-bottom: 6px; }
+  .header .subtitle { color: #57606a; font-size: 13.5px; }
+  .meta-row { display: flex; gap: 24px; margin-top: 12px; flex-wrap: wrap; }
+  .meta-item { font-size: 12px; color: #57606a; }
+  .meta-item strong { color: #1f2328; }
+
+  /* ---- TOC ---- */
+  .toc { background: #f7f8fa; border: 1px solid #e5e7eb; border-radius: 6px; padding: 18px 22px; margin-bottom: 32px; }
+  .toc h3 { font-size: 13px; font-weight: 700; color: #57606a; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 10px; }
+  .toc ol { padding-left: 20px; }
+  .toc ol li { font-size: 13px; padding: 2px 0; color: #3b82d4; }
+  .toc ol li span { color: #1f2328; }
+
+  /* ---- Sections ---- */
+  .section { margin-bottom: 36px; }
+  .section-title {
+    font-size: 17px;
+    font-weight: 700;
+    color: #1f2328;
+    border-left: 4px solid #3b82d4;
+    padding-left: 12px;
+    margin-bottom: 14px;
+  }
+  .sub-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #1f2328;
+    margin: 18px 0 8px;
+  }
+  .sub-sub-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #57606a;
+    margin: 12px 0 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  p { margin-bottom: 10px; color: #1f2328; }
+
+  /* ---- Tables ---- */
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 13px; }
+  th { background: #f7f8fa; font-weight: 700; text-align: left; padding: 7px 10px; border: 1px solid #e5e7eb; color: #1f2328; }
+  td { padding: 6px 10px; border: 1px solid #e5e7eb; vertical-align: top; }
+  tr:nth-child(even) td { background: #f7f8fa; }
+
+  /* ---- Code ---- */
+  code { font-family: "Cascadia Code", "Consolas", monospace; font-size: 12px; background: #f0f2f4; padding: 1px 5px; border-radius: 3px; color: #c0392b; }
+  pre { background: #f7f8fa; border: 1px solid #e5e7eb; border-radius: 5px; padding: 12px 14px; font-family: "Cascadia Code", "Consolas", monospace; font-size: 12px; white-space: pre-wrap; overflow-x: auto; margin: 10px 0 14px; color: #1f2328; }
+
+  /* ---- Verdict badges ---- */
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 3px; font-size: 12px; font-weight: 700; }
+  .badge-safe { background: #d1fae5; color: #065f46; }
+  .badge-suspicious { background: #fef9c3; color: #854d0e; }
+  .badge-malicious { background: #fee2e2; color: #991b1b; }
+  .badge-inconclusive { background: #dbeafe; color: #1e40af; }
+
+  /* ---- Callout ---- */
+  .callout { background: #f7f8fa; border-left: 4px solid #3b82d4; padding: 10px 14px; margin: 10px 0 14px; border-radius: 0 4px 4px 0; }
+  .callout.warn { border-left-color: #f59e0b; }
+  .callout.info { border-left-color: #3b82d4; }
+  .callout p { margin: 0; font-size: 13px; }
+
+  /* ---- Flow diagram ---- */
+  .flow { display: flex; flex-direction: column; gap: 0; margin: 14px 0; }
+  .flow-step { background: #f7f8fa; border: 1px solid #e5e7eb; border-radius: 5px; padding: 10px 14px; font-size: 13px; position: relative; }
+  .flow-step + .flow-step::before { content: "▼"; display: block; text-align: center; color: #57606a; font-size: 14px; padding: 4px 0; }
+  .flow-step strong { color: #3b82d4; }
+
+  /* ---- File cards ---- */
+  .file-cards { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 10px 0; }
+  .file-card { border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px 14px; }
+  .file-card .fc-path { font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; color: #3b82d4; font-weight: 700; margin-bottom: 4px; }
+  .file-card .fc-desc { font-size: 13px; color: #1f2328; }
+  .file-card .fc-detail { font-size: 12px; color: #57606a; margin-top: 4px; }
+
+  /* ---- Metric cards ---- */
+  .metric-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0; }
+  .metric-card { background: #f7f8fa; border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px; text-align: center; }
+  .metric-card .mc-val { font-size: 24px; font-weight: 700; color: #3b82d4; }
+  .metric-card .mc-label { font-size: 11px; color: #57606a; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 2px; }
+
+  /* ---- Tag list ---- */
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .tag { background: #f0f2f4; border: 1px solid #e5e7eb; border-radius: 12px; padding: 2px 10px; font-size: 12px; color: #57606a; }
+
+  /* ---- Score bands ---- */
+  .score-band { display: flex; height: 20px; border-radius: 4px; overflow: hidden; margin: 8px 0 14px; font-size: 11px; }
+  .sb-safe { background: #d1fae5; color: #065f46; display: flex; align-items: center; justify-content: center; width: 49%; font-weight: 700; }
+  .sb-inc { background: #dbeafe; color: #1e40af; display: flex; align-items: center; justify-content: center; width: 7%; font-weight: 700; font-size: 10px; }
+  .sb-sus { background: #fef9c3; color: #854d0e; display: flex; align-items: center; justify-content: center; width: 20%; font-weight: 700; }
+  .sb-mal { background: #fee2e2; color: #991b1b; display: flex; align-items: center; justify-content: center; width: 24%; font-weight: 700; }
+
+  /* ---- HR ---- */
+  hr { border: none; border-top: 1px solid #e5e7eb; margin: 28px 0; }
+
+  /* ---- Footer ---- */
+  .footer { border-top: 1px solid #e5e7eb; margin-top: 48px; padding-top: 14px; text-align: center; color: #57606a; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  
+  <div class="header">
+    <div class="header-badge">Final Project Report</div>
+    <h1>Malicious URL Detection System</h1>
+    <div class="subtitle">Hybrid Machine Learning + Rule-Based Real-Time URL Security Scanner</div>
+    <div class="meta-row">
+      <div class="meta-item"><strong>Model Version:</strong> V7.4 Random Forest</div>
+      <div class="meta-item"><strong>Framework:</strong> FastAPI + Python 3.11+</div>
+      <div class="meta-item"><strong>Training URLs:</strong> 657,128</div>
+      <div class="meta-item"><strong>License:</strong> MIT</div>
+      <div class="meta-item"><strong>Repo:</strong> RushiG85/Malicious_URL_Detection_System</div>
+    </div>
+  </div>
+
+  
+  <div class="toc">
+    <h3>Table of Contents</h3>
+    <ol>
+      <li><span>1. Project Overview &amp; Purpose</span></li>
+      <li><span>2. System Architecture</span></li>
+      <li><span>3. ML Model — V7.4 Random Forest</span></li>
+      <li><span>4. Feature Engineering — All 42 Features</span></li>
+      <li><span>5. Rule-Based Detection Engine</span></li>
+      <li><span>6. Hybrid Detection Pipeline — Step by Step</span></li>
+      <li><span>7. Verdict System &amp; Risk Score Formula</span></li>
+      <li><span>8. Threat Intelligence &amp; Domain Intelligence</span></li>
+      <li><span>9. Trusted Domain Safeguard</span></li>
+      <li><span>10. INCONCLUSIVE Verdict System</span></li>
+      <li><span>11. Explainable AI (SHAP)</span></li>
+      <li><span>12. Web Dashboard</span></li>
+      <li><span>13. Chrome Extension</span></li>
+      <li><span>14. Database &amp; Scan History</span></li>
+      <li><span>15. API Reference</span></li>
+      <li><span>16. File-by-File Directory</span></li>
+      <li><span>17. ML Benchmark Results</span></li>
+      <li><span>18. Security Hardening</span></li>
+      <li><span>19. Configuration &amp; Environment</span></li>
+      <li><span>20. Limitations &amp; Known Bounds</span></li>
+    </ol>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">1. Project Overview &amp; Purpose</div>
+    <p>The <strong>Malicious URL Detection System</strong> is a fully self-contained, locally-run URL security scanner that determines whether any given web link is <em>safe, suspicious, malicious, or inconclusive</em> — before the user clicks it. It requires no external AI cloud service and operates entirely on the developer's machine.</p>
+    <p>The system addresses a central problem in modern cybersecurity: phishing, malware distribution, and scam sites are increasingly hard to distinguish from legitimate web pages by visual inspection alone. By analysing the structural and lexical properties of a URL itself — combined with live threat feeds and domain registration data — the system makes a probabilistic security decision in under 100 milliseconds.</p>
+    <div class="sub-title">What it detects</div>
+    <div class="tags">
+      <span class="tag">Phishing sites</span>
+      <span class="tag">Malware download links</span>
+      <span class="tag">Brand impersonation</span>
+      <span class="tag">IP-based phishing</span>
+      <span class="tag">Punycode spoofing</span>
+      <span class="tag">@ symbol spoofing</span>
+      <span class="tag">JavaScript: scheme injection</span>
+      <span class="tag">Data: scheme attacks</span>
+      <span class="tag">DGA-generated domains</span>
+      <span class="tag">C2 beacon paths</span>
+      <span class="tag">URL shortener obfuscation</span>
+      <span class="tag">SQL/command injection in URL</span>
+      <span class="tag">Suspicious TLD abuse</span>
+      <span class="tag">Open-redirect attacks</span>
+      <span class="tag">New domain registration fraud</span>
+    </div>
+    <div class="sub-title">Key design principles</div>
+    <p><strong>No cloud dependency.</strong> The ML model runs locally. <strong>Accuracy over speed.</strong> Uses 42 features, 500 decision trees, and a 10-step hybrid policy. <strong>Low false positives.</strong> A Trusted Domain Safeguard protects 250+ legitimate sites from erroneous flags. <strong>Honest uncertainty.</strong> When the model genuinely cannot decide, it returns INCONCLUSIVE rather than guessing SAFE.</p>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">2. System Architecture</div>
+    <p>The system is a monorepo with four top-level concerns:</p>
+    <table>
+      <tr><th>Layer</th><th>Technology</th><th>Responsibility</th></tr>
+      <tr><td><strong>ML Training</strong></td><td>scikit-learn, pandas, numpy</td><td>Model training, benchmarking, validation</td></tr>
+      <tr><td><strong>Backend API</strong></td><td>FastAPI, Uvicorn, SQLite</td><td>REST endpoints, hybrid analysis pipeline</td></tr>
+      <tr><td><strong>Web Dashboard</strong></td><td>HTML/CSS/JS (vanilla)</td><td>Manual URL scanning, history, statistics</td></tr>
+      <tr><td><strong>Chrome Extension</strong></td><td>MV3 Service Worker</td><td>Automatic real-time scanning on every page visit</td></tr>
+    </table>
+    <pre>
+Malicious_URL_Detection/
+├── backend/app/
+│   ├── main.py           ← FastAPI app factory, middleware, routes
+│   ├── config.py         ← Centralised environment config
+│   ├── api/routes.py     ← /analyze, /scan, /explain endpoints
+│   ├── api/routers/      ← admin, auth, feedback, history, system
+│   ├── services/
+│   │   ├── predictor.py          ← Hybrid ML + rule engine (core)
+│   │   ├── url_features_v6.py    ← 42-feature extractor
+│   │   ├── threat_intel.py       ← Google Safe Browsing + URLhaus
+│   │   ├── domain_intel.py       ← DNS + TLS + RDAP
+│   │   └── explainer.py          ← SHAP / XAI attributions
+│   ├── database/db.py    ← SQLite scan history
+│   └── extension/        ← Chrome MV3 extension
+├── ml/
+│   ├── training/         ← Training, validation, benchmark scripts
+│   ├── dataset/          ← Training CSV, OpenPhish, Tranco
+│   └── saved_models/     ← url_model_v7_4.pkl
+├── dashboard/            ← index.html, script.js, style.css
+├── data/                 ← trusted_domains.txt, scan_history.db
+└── requirements.txt</pre>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">3. ML Model — V7.4 Random Forest</div>
+    <p>Version 7.4 is the production model. It is a scikit-learn <code>RandomForestClassifier</code> trained with 500 estimators on a domain-aware stratified split of 657,128 URLs.</p>
+
+    <div class="sub-title">Training Dataset Composition</div>
+    <table>
+      <tr><th>Source</th><th>Count</th><th>Label</th></tr>
+      <tr><td>Base dataset (PhiUSIIL + curated)</td><td>584,132</td><td>Mixed</td></tr>
+      <tr><td>OpenPhish real-world phishing feed</td><td>240 (up to 20,000)</td><td>Malicious</td></tr>
+      <tr><td>Tranco top-domain list</td><td>30,000</td><td>Legitimate</td></tr>
+      <tr><td>Generated hard negatives (legitimate auth/search/docs)</td><td>120,000</td><td>Legitimate</td></tr>
+      <tr><td>Generated hard malicious examples (brand impersonation, IP, punycode, @)</td><td>50,000</td><td>Malicious</td></tr>
+      <tr><td><strong>Total training URLs</strong></td><td><strong>657,128</strong></td><td></td></tr>
+      <tr><td><strong>Holdout test URLs (zero hostname overlap)</strong></td><td><strong>121,905</strong></td><td></td></tr>
+    </table>
+
+    <div class="sub-title">Model Hyperparameters</div>
+    <table>
+      <tr><th>Parameter</th><th>Value</th></tr>
+      <tr><td>Algorithm</td><td>RandomForestClassifier (scikit-learn)</td></tr>
+      <tr><td>n_estimators</td><td>500 trees</td></tr>
+      <tr><td>min_samples_leaf</td><td>2 (reduces overfitting)</td></tr>
+      <tr><td>max_features</td><td>"sqrt" (√42 ≈ 6 features per split)</td></tr>
+      <tr><td>n_jobs</td><td>-1 (all CPU cores)</td></tr>
+      <tr><td>random_state</td><td>42</td></tr>
+      <tr><td>ML phishing threshold</td><td>0.50</td></tr>
+      <tr><td>ML suspicious threshold</td><td>0.35</td></tr>
+    </table>
+
+    <div class="sub-title">Production Performance (true holdout — never seen during training)</div>
+    <div class="metric-grid">
+      <div class="metric-card"><div class="mc-val">98.27%</div><div class="mc-label">Accuracy</div></div>
+      <div class="metric-card"><div class="mc-val">96.89%</div><div class="mc-label">Precision</div></div>
+      <div class="metric-card"><div class="mc-val">92.34%</div><div class="mc-label">Recall</div></div>
+      <div class="metric-card"><div class="mc-val">94.56%</div><div class="mc-label">F1 Score</div></div>
+      <div class="metric-card"><div class="mc-val">0.58%</div><div class="mc-label">False Positive Rate</div></div>
+      <div class="metric-card"><div class="mc-val">42</div><div class="mc-label">Features Used</div></div>
+    </div>
+    <div class="callout info"><p><strong>Plain-language interpretation:</strong> Out of 100 phishing URLs, the model catches 92. Out of 100 safe URLs, it only wrongly flags less than 1.</p></div>
+
+    <div class="sub-title">Training Split Strategy</div>
+    <p>The model uses <strong>domain-aware train/test splitting</strong> via <code>StratifiedGroupKFold</code>. Groups are defined by the registered domain (e.g., <code>google.com</code>), so a domain appearing in training data never appears in the test fold. This prevents data leakage where the model memorises hostnames rather than learning structural features. The OpenPhish holdout is additionally reserved by a deterministic SHA-256 bucket hash (20% holdout) so validation can reproduce the exact same unseen phishing URLs.</p>
+
+    <div class="sub-title">Model Serialisation &amp; Integrity</div>
+    <p>The trained model is saved as a joblib pickle at <code>ml/saved_models/url_model_v7_4.pkl</code>. The package dict stored inside contains: <code>model</code>, <code>feature_names</code>, <code>feature_count</code>, <code>malicious_threshold</code>, <code>sklearn_version</code>, <code>version</code>, and an optional <code>background_sample</code> (100 training rows for SHAP reference). At server startup, a SHA-256 fingerprint is computed for integrity auditing. If the model's scikit-learn version differs from the installed version, a <code>UserWarning</code> is emitted prompting a retrain.</p>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">4. Feature Engineering — All 42 Features</div>
+    <p>All features are extracted from the URL string alone — no network request is made during feature extraction. The feature extractor is <code>url_features_v6.py</code>. Features are grouped into V5 (original 35) and V6 (7 new additions).</p>
+
+    <div class="sub-title">Hostname Features (11)</div>
+    <table>
+      <tr><th>Feature</th><th>Description</th></tr>
+      <tr><td><code>hostname_length</code></td><td>Total character length of the hostname. Phishing hostnames tend to be longer.</td></tr>
+      <tr><td><code>domain_name_length</code></td><td>Length of only the primary domain label (e.g., "google" in google.com).</td></tr>
+      <tr><td><code>number_of_subdomains</code></td><td>Count of subdomain levels. Deep subdomains (3+) are phishing indicators.</td></tr>
+      <tr><td><code>number_of_domain_dots</code></td><td>Total dots in hostname. More dots = more subdomain nesting.</td></tr>
+      <tr><td><code>domain_hyphen_count</code></td><td>Total hyphens in hostname. Phishers use hyphens to create lookalike domains.</td></tr>
+      <tr><td><code>domain_digit_count</code></td><td>Total digit characters in hostname.</td></tr>
+      <tr><td><code>domain_letter_count</code></td><td>Total letter characters in hostname.</td></tr>
+      <tr><td><code>domain_special_chars</code></td><td>Non-alphanumeric non-dot characters in the hostname.</td></tr>
+      <tr><td><code>domain_digits_ratio</code></td><td>Proportion of digits to hostname length. High = suspicious.</td></tr>
+      <tr><td><code>domain_letters_ratio</code></td><td>Proportion of letters to hostname length. Low = suspicious.</td></tr>
+      <tr><td><code>domain_entropy</code></td><td>Shannon entropy of the hostname. High entropy → random/DGA-generated name.</td></tr>
+    </table>
+
+    <div class="sub-title">Domain Security Features (6)</div>
+    <table>
+      <tr><th>Feature</th><th>Description</th></tr>
+      <tr><td><code>is_domain_ip</code></td><td>Binary. Hostname is a raw IPv4/IPv6 address (or decimal/hex-encoded). Strong phishing signal — legitimate HTTPS sites don't use IP addresses.</td></tr>
+      <tr><td><code>has_punycode_domain</code></td><td>Binary. Hostname contains "xn--" internationalized domain encoding. Used to spoof lookalike characters (e.g., аррlе.com).</td></tr>
+      <tr><td><code>has_suspicious_tld</code></td><td>Binary. TLD is in a known abuse list: .zip, .review, .country, .cricket, .science, .work, .party, .click, .top, .xyz, .win, .download, .stream, .loan, .racing, .date, .men, .live, .gdn.</td></tr>
+      <tr><td><code>brand_count</code></td><td>Count of recognized brand names anywhere in the full URL. Signals brand presence.</td></tr>
+      <tr><td><code>brand_in_subdomain</code></td><td>Binary. A known brand name appears in a subdomain label while the registrable domain belongs to someone else. Classic phishing structure (e.g., paypal.evil.com).</td></tr>
+      <tr><td><code>repeated_domain_characters</code></td><td>Count of consecutive repeated characters in hostname. Spammers use "aaaaaa" patterns.</td></tr>
+    </table>
+
+    <div class="sub-title">Path Features (6)</div>
+    <table>
+      <tr><th>Feature</th><th>Description</th></tr>
+      <tr><td><code>path_length</code></td><td>Total character length of the URL path component.</td></tr>
+      <tr><td><code>path_depth</code></td><td>Directory nesting level of the path (number of non-empty path segments).</td></tr>
+      <tr><td><code>path_keyword_count</code></td><td>Count of security-related keywords found in the percent-decoded path (login, verify, password, bank, etc.). Decoded to prevent hex-encoded keyword evasion.</td></tr>
+      <tr><td><code>path_entropy</code></td><td>Shannon entropy of the raw path. High entropy indicates randomised/token paths.</td></tr>
+      <tr><td><code>suspicious_keyword_count</code></td><td>Total security-related keyword hits across the full URL (hostname + path + query).</td></tr>
+      <tr><td><code>domain_suspicious_keyword_count</code></td><td>Security keyword count restricted to the hostname only. Hostname keywords carry more weight than path keywords.</td></tr>
+    </table>
+
+    <div class="sub-title">URL-Level Features (8)</div>
+    <table>
+      <tr><th>Feature</th><th>Description</th></tr>
+      <tr><td><code>has_at_symbol</code></td><td>Binary. "@" appears in the URL authority (netloc). Classic browser-spoofing technique: https://google.com@evil.com — the browser navigates to evil.com.</td></tr>
+      <tr><td><code>has_encoded_characters</code></td><td>Binary. URL contains "%" percent-encoded sequences. Encoding can hide suspicious content.</td></tr>
+      <tr><td><code>has_double_slash_in_path</code></td><td>Binary. "//" appears inside the path after the scheme separator.</td></tr>
+      <tr><td><code>has_custom_port</code></td><td>Binary. URL specifies an explicit non-standard port.</td></tr>
+      <tr><td><code>has_query</code></td><td>Binary. URL contains a query string (?key=value).</td></tr>
+      <tr><td><code>has_fragment</code></td><td>Binary. URL contains a fragment (#anchor).</td></tr>
+      <tr><td><code>has_javascript</code></td><td>Binary. URL uses the "javascript:" scheme. Hard-blocked unconditionally — zero legitimate use in browser navigation.</td></tr>
+      <tr><td><code>has_data_scheme</code></td><td>Binary. URL starts with "data:". Used in phishing to inject HTML/scripts without a domain. Hard-blocked unconditionally.</td></tr>
+    </table>
+
+    <div class="sub-title">Length Flags (3)</div>
+    <table>
+      <tr><th>Feature</th><th>Description</th></tr>
+      <tr><td><code>url_length</code></td><td>Total character length of the full URL string.</td></tr>
+      <tr><td><code>is_long_hostname</code></td><td>Binary flag: hostname length &gt; 50 characters.</td></tr>
+      <tr><td><code>is_long_path</code></td><td>Binary flag: path length &gt; 100 characters.</td></tr>
+    </table>
+
+    <div class="sub-title">New V6 Features (8)</div>
+    <table>
+      <tr><th>Feature</th><th>Description</th></tr>
+      <tr><td><code>hostname_label_count</code></td><td>Total number of dot-separated labels in the hostname (including TLD).</td></tr>
+      <tr><td><code>max_hostname_label_length</code></td><td>Length of the longest single label in the hostname. Very long labels indicate DGA patterns.</td></tr>
+      <tr><td><code>domain_hyphen_ratio</code></td><td>Ratio of hyphen count to total hostname length. High ratio = suspicious.</td></tr>
+      <tr><td><code>domain_digit_ratio</code></td><td>Ratio of digit count to total hostname length. High ratio = suspicious.</td></tr>
+      <tr><td><code>path_keyword_ratio</code></td><td>Density of suspicious keywords in path (keyword_count / path_depth).</td></tr>
+      <tr><td><code>brand_impersonation</code></td><td>Binary. A known brand appears in hostname labels outside the official registrable domain. E.g., "amazon.co.in" is NOT impersonation; "amazon.malicious.xyz" IS impersonation. Hyphenated brand lookalikes (amazon-login.com) also trigger this.</td></tr>
+      <tr><td><code>suspicious_domain_structure</code></td><td>Composite flag: fires when (3+ subdomains AND hostname ≥ 30 chars) OR (3+ hyphens AND hostname ≥ 20 chars) OR (4+ digit chars in hostname).</td></tr>
+      <tr><td><code>hostname_entropy</code></td><td>Shannon entropy of the full hostname (continuous DGA signal fed directly to ML). Phishing hostnames generated by domain generation algorithms have high entropy.</td></tr>
+    </table>
+
+    <div class="callout info"><p><strong>Keyword list (33 terms):</strong> login, signin, sign-in, verify, verification, account, update, secure, security, confirm, confirmation, password, credential, bank, banking, payment, invoice, wallet, unlock, suspended, alert, recovery, authenticate, validate, billing, bonus, free, gift, claim, support, service, refund, delivery.</p></div>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">5. Rule-Based Detection Engine</div>
+    <p>The rule engine runs in <code>predictor.py</code> via <code>calculate_security_evidence()</code>. It produces a <strong>security score (0–20)</strong> and a list of human-readable reasons, completely independently from the ML model. Each rule checks specific structural/protocol properties and adds a weighted score contribution.</p>
+    <p>The score cap is 20 to prevent any single outlier rule from dominating the final verdict.</p>
+
+    <div class="sub-title">All 20+ Detection Rules</div>
+    <table>
+      <tr><th>Rule</th><th>Score</th><th>Trigger Condition</th></tr>
+      <tr><td>IP address as host</td><td>+5</td><td>Hostname resolves to IPv4/IPv6, decimal integer, or hex-encoded IP</td></tr>
+      <tr><td>@ symbol in authority</td><td>+4</td><td>"@" appears in the netloc (not in query string)</td></tr>
+      <tr><td>Punycode encoding</td><td>+4</td><td>"xn--" found in hostname labels</td></tr>
+      <tr><td>JavaScript: scheme</td><td>+6</td><td>URL scheme is "javascript:" — also hard-blocks to MALICIOUS unconditionally</td></tr>
+      <tr><td>Data: scheme</td><td>+6</td><td>URL starts with "data:" — also hard-blocks to MALICIOUS unconditionally</td></tr>
+      <tr><td>URL very long (≥150 chars)</td><td>+2</td><td>Total URL length ≥ 150</td></tr>
+      <tr><td>URL moderately long (≥100 chars)</td><td>+1</td><td>Total URL length 100–149</td></tr>
+      <tr><td>Many special characters (≥15)</td><td>+2</td><td>Characters from "@%;$&lt;&gt;\{}|^`" count ≥ 15</td></tr>
+      <tr><td>Several special characters (≥8)</td><td>+1</td><td>Special character count 8–14</td></tr>
+      <tr><td>Host keywords ×3+</td><td>+4</td><td>3 or more suspicious keywords in hostname</td></tr>
+      <tr><td>Host keywords ×2</td><td>+3</td><td>Exactly 2 suspicious keywords in hostname</td></tr>
+      <tr><td>Host keywords ×1</td><td>+1</td><td>1 suspicious keyword in hostname</td></tr>
+      <tr><td>Path keywords ×3+</td><td>+2</td><td>3 or more suspicious keywords in path</td></tr>
+      <tr><td>Path keywords ×2</td><td>+1</td><td>2 suspicious keywords in path</td></tr>
+      <tr><td>Query keywords ×2+</td><td>+1</td><td>2+ suspicious keywords in query string</td></tr>
+      <tr><td>Suspicious TLD</td><td>+2</td><td>Hostname ends with an abuse-prone TLD</td></tr>
+      <tr><td>Suspicious domain structure</td><td>+3</td><td>Composite structural flag (many subdomains + long hostname, etc.)</td></tr>
+      <tr><td>Brand impersonation</td><td>+5</td><td>Known brand detected in subdomain outside its official domain</td></tr>
+      <tr><td>High hyphen ratio (≥0.20)</td><td>+2</td><td>Hyphen/hostname ratio ≥ 20%</td></tr>
+      <tr><td>High digit ratio (≥0.30)</td><td>+2</td><td>Digit/hostname ratio ≥ 30%</td></tr>
+      <tr><td>Path keyword density (≥0.30)</td><td>+2</td><td>Path keyword ratio ≥ 30%</td></tr>
+      <tr><td>Double slash in path</td><td>+2</td><td>"//" found in path after scheme</td></tr>
+      <tr><td>Encoded characters</td><td>+1</td><td>"%" found in URL</td></tr>
+      <tr><td>Many subdomains (≥4)</td><td>+2</td><td>Subdomain count ≥ 4</td></tr>
+      <tr><td>Multiple hyphens (≥3)</td><td>+2</td><td>Hyphen count ≥ 3 in hostname</td></tr>
+      <tr><td>Executable file extension</td><td>+3</td><td>Path ends with .exe, .bat, .cmd, .ps1, .vbs, .scr, .msi, .dmg, .apk</td></tr>
+      <tr><td>Open redirect in query</td><td>+4</td><td>Query contains redirect=/url=http or similar open-redirect patterns</td></tr>
+      <tr><td>DGA entropy rule</td><td>+3</td><td>Domain part entropy ≥ 3.8 AND vowel ratio &lt; 0.25 (algorithmically generated domain)</td></tr>
+      <tr><td>C2 beacon path pattern</td><td>+3</td><td>Path matches gate.php/bot.php/beacon.php/etc. AND query has 2+ C2 params (id=, ver=, uid=, hwid=)</td></tr>
+      <tr><td>High-risk .zip TLD</td><td>+3</td><td>Hostname ends specifically with .zip</td></tr>
+      <tr><td>Non-standard port</td><td>+3</td><td>URL specifies a port that is not 80 or 443</td></tr>
+      <tr><td>Script + non-standard port (C2)</td><td>+4</td><td>Both: path ends with .ps1/.bat/.sh/.py AND port is non-standard (compound C2 staging)</td></tr>
+      <tr><td>Injection patterns (×2+)</td><td>+4</td><td>Query/path contains 2+ injection patterns: SQL keywords, path traversal (../), cmd.exe, %27/%3c/%00</td></tr>
+      <tr><td>Injection patterns (×1)</td><td>+3</td><td>Single injection pattern found</td></tr>
+      <tr><td>URL shortener</td><td>+4</td><td>Hostname is a known shortener (bit.ly, tinyurl.com, t.co, etc.) — destination unverifiable</td></tr>
+    </table>
+
+    <div class="sub-title">Structural Danger Indicators</div>
+    <p>Certain rule signals are classified as <strong>"structural danger"</strong> — network-layer exploits that override the trusted-domain safeguard. These are: IP address as host, @ symbol in authority, punycode encoding, javascript: scheme, data: scheme, and cross-domain redirect (open-redirect to an external domain). These indicate a real protocol-layer attack, not merely a suspicious-looking domain name.</p>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">6. Hybrid Detection Pipeline — Step by Step</div>
+    <p>Every URL scanned via <code>POST /api/analyze</code> passes through the following sequential pipeline. All blocking I/O (WHOIS, Google Safe Browsing, URLhaus) runs concurrently via <code>asyncio.gather()</code> in a thread-pool executor so external checks do not delay the ML inference.</p>
+
+    <div class="flow">
+      <div class="flow-step"><strong>Step 0 — URL Normalisation</strong><br />Bare hostnames get "https://" prepended. Protocol-relative URLs (//) get "https:" prefixed. Explicit non-HTTP schemes (javascript:, data:, mailto:) are preserved as-is.</div>
+      <div class="flow-step"><strong>Step 1 — URL Shortener Resolution</strong><br />If the hostname belongs to a known shortener service (bit.ly, tinyurl, t.co, etc.), the redirect chain is followed using HEAD requests (5-hop max, 3s timeout, no body download). The resolved final URL is what gets analysed.</div>
+      <div class="flow-step"><strong>Step 2 — 42-Feature Extraction</strong><br /><code>url_features_v6.py</code> parses the URL and computes all 42 features purely from the URL string. Percent-decoded path analysis is used to defeat hex-encoded keyword evasion.</div>
+      <div class="flow-step"><strong>Step 3 — Rule Feature Derivation</strong><br /><code>_derive_rule_features()</code> re-evaluates @ symbol (authority-only), IP address, javascript:, and data: with correct URL-component semantics before they are passed to the rule engine.</div>
+      <div class="flow-step"><strong>Step 4 — ML Inference (Concurrent)</strong><br />The 42-feature vector is fed into the V7.4 Random Forest. <code>predict_proba()</code> returns the probability of class 1 (malicious). This runs concurrently with Steps 5 and 6.</div>
+      <div class="flow-step"><strong>Step 5 — Threat Intelligence (Concurrent)</strong><br />Google Safe Browsing v4 API (if key configured) + URLhaus live feed + WHOIS domain age lookup all run in parallel with the ML inference.</div>
+      <div class="flow-step"><strong>Step 6 — Optional Domain Intelligence (Concurrent)</strong><br />If <code>include_domain_intel=true</code>: DNS A/AAAA resolution, TLS certificate inspection, and RDAP registration date lookup run simultaneously via <code>asyncio.to_thread()</code>.</div>
+      <div class="flow-step"><strong>Step 7 — Security Evidence Calculation</strong><br /><code>calculate_security_evidence()</code> evaluates all 35 rules and returns a score (0–20) + list of human-readable reasons. Domain age delta from WHOIS/RDAP is merged in here.</div>
+      <div class="flow-step"><strong>Step 8 — Trusted Domain &amp; Hosting Platform Check</strong><br />The registered domain is extracted via the Public Suffix List (tldextract). If it matches a known-good domain in <code>trusted_domains.txt</code>, <code>trusted_domain=True</code>. Hosting-platform domains (github.io, vercel.app, netlify.app, etc.) are flagged separately.</div>
+      <div class="flow-step"><strong>Step 9 — Structural Danger Detection</strong><br /><code>has_strong_security_indicator()</code> checks for IP, @, punycode, javascript:, data:, or cross-domain open-redirect. These override the trusted-domain safeguard.</div>
+      <div class="flow-step"><strong>Step 10 — Hybrid Verdict (10-Rule Policy)</strong><br /><code>classify_url()</code> applies the 10-step hybrid decision policy (see Section 7). Outputs one of: SAFE, SUSPICIOUS, MALICIOUS, INCONCLUSIVE.</div>
+      <div class="flow-step"><strong>Step 11 — Optional Page Content Inspection</strong><br />If <code>fetch_content=true</code>: fetches up to 50 KB of page HTML and scans for password input fields, cross-domain form actions, hidden iframes, obfuscated JS, and mismatched brand titles. Score delta merged into security evidence.</div>
+      <div class="flow-step"><strong>Step 12 — Risk Score Calculation</strong><br />Weighted formula: R = w_ml×M + w_threat×T + w_domain×D (defaults: 50/30/20%). Score is clamped to its verdict band: SAFE 0–49, INCONCLUSIVE 40–55, SUSPICIOUS 50–84, MALICIOUS 85–100.</div>
+      <div class="flow-step"><strong>Step 13 — Optional SHAP Explanation</strong><br />If <code>include_explanation=true</code>: <code>compute_feature_explanation()</code> computes per-feature attributions using SHAP TreeExplainer (or RF signed-importance fallback). Returns top risk-increasing and top risk-decreasing features.</div>
+      <div class="flow-step"><strong>Step 14 — Save to History &amp; Return</strong><br />Result persisted to <code>scan_history.db</code> (SQLite) with sanitised URL (no query string or fragment stored). Full JSON response returned including all scores, reasons, ML details, and enrichment data.</div>
+    </div>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">7. Verdict System &amp; Risk Score Formula</div>
+    <div class="sub-title">Four Verdict Classes</div>
+    <table>
+      <tr><th>Verdict</th><th>Risk Band</th><th>Meaning</th></tr>
+      <tr><td><span class="badge badge-safe">SAFE</span></td><td>0–49</td><td>No significant threat indicators. ML probability &lt; 50%, security score &lt; 3.</td></tr>
+      <tr><td><span class="badge badge-suspicious">SUSPICIOUS</span></td><td>50–84</td><td>Some warning signals but not conclusively malicious. User should proceed with caution.</td></tr>
+      <tr><td><span class="badge badge-malicious">MALICIOUS</span></td><td>85–100</td><td>Strong phishing, malware, or structural exploit indicators. Do not proceed.</td></tr>
+      <tr><td><span class="badge badge-inconclusive">INCONCLUSIVE</span></td><td>40–55</td><td>ML probability in the 35–49% uncertain band with no strong deterministic signals. Genuine uncertainty — not automatically assumed SAFE.</td></tr>
+    </table>
+
+    <div class="sub-sub-title">Score Range Visualisation</div>
+    <div class="score-band">
+      <div class="sb-safe">SAFE (0–49)</div>
+      <div class="sb-inc">INC</div>
+      <div class="sb-sus">SUSPICIOUS (50–84)</div>
+      <div class="sb-mal">MALICIOUS (85–100)</div>
+    </div>
+
+    <div class="sub-title">10-Step Hybrid Verdict Policy (classify_url)</div>
+    <table>
+      <tr><th>#</th><th>Condition</th><th>Verdict</th></tr>
+      <tr><td>0</td><td>javascript: or data: scheme present</td><td><span class="badge badge-malicious">MALICIOUS</span> (unconditional)</td></tr>
+      <tr><td>1</td><td>Trusted domain AND no structural danger</td><td><span class="badge badge-safe">SAFE</span></td></tr>
+      <tr><td>FIX-01</td><td>Hosting platform (Firebase, Vercel, etc.) AND no structural danger</td><td><span class="badge badge-suspicious">SUSPICIOUS</span> (capped)</td></tr>
+      <tr><td>2</td><td>Structural danger AND (ML ≥ 0.70 OR sec_score ≥ 8)</td><td><span class="badge badge-malicious">MALICIOUS</span></td></tr>
+      <tr><td>3</td><td>Brand impersonation AND sec_score ≥ 8 (not trusted)</td><td><span class="badge badge-malicious">MALICIOUS</span></td></tr>
+      <tr><td>4</td><td>ML ≥ 0.95 AND sec_score ≥ 5</td><td><span class="badge badge-malicious">MALICIOUS</span></td></tr>
+      <tr><td>5</td><td>ML ≥ 0.85 AND sec_score ≥ 8</td><td><span class="badge badge-malicious">MALICIOUS</span></td></tr>
+      <tr><td>6</td><td>Brand impersonation AND ML ≥ 0.50 (not trusted)</td><td><span class="badge badge-malicious">MALICIOUS</span></td></tr>
+      <tr><td>7</td><td>ML ≥ 0.95 AND sec_score ≥ 3 (not trusted)</td><td><span class="badge badge-malicious">MALICIOUS</span></td></tr>
+      <tr><td>7b</td><td>ML ≥ 0.65 AND sec_score ≥ 8 (not trusted) — C2 coverage</td><td><span class="badge badge-malicious">MALICIOUS</span></td></tr>
+      <tr><td>8</td><td>@ in authority AND sec_score ≥ 3 (not trusted)</td><td><span class="badge badge-malicious">MALICIOUS</span></td></tr>
+      <tr><td>9</td><td>ML ≥ 0.50 OR sec_score ≥ 3</td><td><span class="badge badge-suspicious">SUSPICIOUS</span></td></tr>
+      <tr><td>9b</td><td>ML 0.35–0.49 AND sec_score &lt; 3 AND no structural danger AND no brand impersonation</td><td><span class="badge badge-inconclusive">INCONCLUSIVE</span></td></tr>
+      <tr><td>10</td><td>None of the above</td><td><span class="badge badge-safe">SAFE</span></td></tr>
+    </table>
+
+    <div class="sub-title">Risk Score Formula</div>
+    <pre>R = w_ml × M  +  w_threat × T  +  w_domain × D
+
+M = ml_probability × 100          (ML component, 0–100)
+T = threat_score                   (Threat intel component, 0–100)
+D = security_score / 20 × 100     (Rule engine component, 0–100)
+
+Default weights: w_ml=0.50, w_threat=0.30, w_domain=0.20
+(All env-overridable via RISK_WEIGHT_ML, RISK_WEIGHT_THREAT, RISK_WEIGHT_DOMAIN)
+
+When T is unavailable (no threat feed hit): weights renormalised across ml+domain.
+Final score clamped to verdict band: SAFE≤49, SUSPICIOUS 50–84, MALICIOUS 85–100.</pre>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">8. Threat Intelligence &amp; Domain Intelligence</div>
+
+    <div class="sub-title">Google Safe Browsing v4 API</div>
+    <p>Checks the URL against Google's threat lists: MALWARE, SOCIAL_ENGINEERING, UNWANTED_SOFTWARE, POTENTIALLY_HARMFUL_APPLICATION. Requires a free API key (<code>GOOGLE_SAFE_BROWSING_API_KEY</code>). Results are in-memory cached for 5 minutes (TTL). Without the key, the check is silently skipped — the system still works fully. A GSB match immediately escalates the verdict to MALICIOUS (risk score ≥ 92).</p>
+
+    <div class="sub-title">URLhaus Live Feed</div>
+    <p>Queries abuse.ch's URLhaus API for known malware distribution links. No API key required (optional <code>URLHAUS_AUTH_KEY</code> for higher rate limits). Rate-limited responses return a "UNKNOWN" reputation warning rather than a false SAFE verdict. Can be disabled with <code>ENABLE_URLHAUS=false</code>. Results cached 5 minutes.</p>
+    <p>Three vetted offline test indicators are built in for local testing without network access: <code>testsafebrowsing.appspot.com</code>, <code>phish-test.sentinelai.invalid</code>, <code>malware-test.sentinelai.invalid</code>.</p>
+
+    <div class="sub-title">WHOIS Domain Age</div>
+    <p>Performs a synchronous WHOIS lookup via <code>python-whois</code> to retrieve the domain registration date. Domains &lt; 30 days old get +4 score delta (very new, strong phishing indicator). Domains 30–90 days old get +2 delta (moderately new). Results cached 30 minutes to avoid hammering WHOIS servers.</p>
+
+    <div class="sub-title">URL Unshortening</div>
+    <p>For URLs from 29 known shortener services (bit.ly, tinyurl, t.co, youtu.be, amzn.to, fb.me, etc.), the redirect chain is followed using HTTP HEAD requests with a 5-hop limit and 3-second per-hop timeout. SSL errors are skipped (shortener services sometimes have certificate issues). The resolved final URL is what gets analysed. Results cached 10 minutes. Can be disabled via <code>UNSHORTEN_URLS=false</code>.</p>
+
+    <div class="sub-title">Domain Intelligence (Optional, include_domain_intel=true)</div>
+    <p>When requested, three lookups run <strong>concurrently</strong> via <code>asyncio.gather()</code> using <code>asyncio.to_thread()</code>, reducing total latency from ~3×timeout to ~1×timeout:</p>
+    <table>
+      <tr><th>Lookup</th><th>Method</th><th>Returns</th></tr>
+      <tr><td>DNS Resolution</td><td><code>socket.getaddrinfo()</code></td><td>Resolved A/AAAA IP addresses (up to 8)</td></tr>
+      <tr><td>TLS Certificate</td><td>SSL handshake on port 443</td><td>Subject CN, issuer, notBefore/notAfter, SAN count</td></tr>
+      <tr><td>RDAP Registration</td><td><code>rdap.org</code> API</td><td>Registration date, expiration, nameservers, domain age in days</td></tr>
+    </table>
+    <p>RDAP results are cached 30 minutes. If RDAP provides a domain age and WHOIS didn't, the RDAP age is used as a fallback for the age-delta calculation.</p>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">9. Trusted Domain Safeguard</div>
+    <p>The system maintains a file <code>data/trusted_domains.txt</code> with 250+ well-known legitimate registered domains. At server startup, all domains are loaded into an in-memory set. The file uses <strong>registered-domain matching</strong> via the Public Suffix List (tldextract), so <code>google.com</code> in the file also protects <code>accounts.google.com</code>, <code>mail.google.com</code>, and all subdomains.</p>
+
+    <div class="sub-title">What it protects</div>
+    <p>When a URL's registered domain is in the trusted set AND no structural danger is present, the verdict is immediately SAFE (risk score capped at 20). This prevents the common false-positive pattern where a URL like <code>https://accounts.google.com/login?verify=1</code> would otherwise look suspicious (login + verify keywords in a long URL).</p>
+
+    <div class="sub-title">When it does NOT apply</div>
+    <table>
+      <tr><th>Condition</th><th>Reason</th></tr>
+      <tr><td>Structural danger is present</td><td>IP, @, punycode, javascript:, data:, cross-domain redirect override trust</td></tr>
+      <tr><td>Hosting platform domains</td><td>github.io, vercel.app, netlify.app, firebaseapp.com, etc. — user-published content is not automatically safe</td></tr>
+      <tr><td>Confirmed threat feed hit</td><td>GSB or URLhaus match overrides trust regardless</td></tr>
+    </table>
+
+    <div class="sub-title">Runtime Administration</div>
+    <p>Trusted domains can be added at runtime without restarting the server via two admin API endpoints: <code>POST /api/admin/trusted-domains</code> (adds a domain to both the in-memory set and the file) and <code>GET /api/admin/reload-domains</code> (re-reads the file from disk).</p>
+
+    <div class="sub-title">Trusted domains coverage includes</div>
+    <div class="tags">
+      <span class="tag">Google + all services</span>
+      <span class="tag">Microsoft + Office 365</span>
+      <span class="tag">Apple + iCloud</span>
+      <span class="tag">Amazon</span>
+      <span class="tag">Social: Facebook, Instagram, Twitter/X, LinkedIn, Reddit, TikTok</span>
+      <span class="tag">GitHub, GitLab, Stack Overflow</span>
+      <span class="tag">Python, PyPI, Mozilla</span>
+      <span class="tag">Cloudflare, Fastly, Akamai CDN</span>
+      <span class="tag">Netflix, Spotify, YouTube</span>
+      <span class="tag">OpenAI, Anthropic, Perplexity (AI platforms)</span>
+      <span class="tag">Education: Coursera, edX, Khan Academy, MIT</span>
+      <span class="tag">Payments: Stripe, Razorpay, PayPal</span>
+      <span class="tag">Indian portals: NIC, UIDAI, DigiLocker</span>
+    </div>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">10. INCONCLUSIVE Verdict System</div>
+    <p>INCONCLUSIVE is a first-class verdict introduced to handle genuine model uncertainty without defaulting to SAFE — which would be misleading. The key insight is: <em>when the ML model lands in the 35–49% probability band without any strong deterministic rule signals, returning SAFE is overconfident</em>.</p>
+    <p><strong>Trigger conditions (all must be true):</strong> ML probability is in 0.35–0.49 range AND security score &lt; 3 AND no structural danger AND no brand impersonation detected.</p>
+    <p><strong>Risk score band:</strong> 40–55 (between SAFE and SUSPICIOUS, visually represented as blue in the UI).</p>
+    <p><strong>Confidence engine:</strong> <code>compute_confidence_assessment()</code> computes a confidence score and flags <code>uncertain_prediction=True</code> for the borderline band. The analysis endpoint rechecks this flag after the full pipeline and can re-classify the verdict as INCONCLUSIVE if the predictor didn't already do so.</p>
+    <div class="callout warn"><p><strong>User guidance:</strong> An INCONCLUSIVE verdict means: "Automated signals are inconclusive; verify the destination before proceeding." It is treated with caution, not assumed safe.</p></div>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">11. Explainable AI (SHAP)</div>
+    <p>When <code>include_explanation=true</code> is passed to the analysis endpoint, <code>compute_feature_explanation()</code> in <code>explainer.py</code> computes per-feature attributions using a priority chain:</p>
+    <table>
+      <tr><th>Priority</th><th>Method</th><th>When Used</th></tr>
+      <tr><td>1</td><td>XGBoost native pred_contribs</td><td>If the loaded model is XGBoost</td></tr>
+      <tr><td>2</td><td>SHAP TreeExplainer</td><td>If <code>shap</code> library is installed (works for RF, GBM, XGBoost)</td></tr>
+      <tr><td>3</td><td>RF Signed Importance Fallback</td><td>Always available — uses model.feature_importances_ × sign heuristic</td></tr>
+    </table>
+    <p>The model artifact includes a <code>background_sample</code> (100 training rows) for a more stable SHAP reference distribution. The explanation returns top-6 risk-increasing features and top-6 risk-decreasing features, each with: feature name, human-readable description, current value, SHAP impact value, and direction (risk_increasing / risk_decreasing / neutral). Three built-in limitations are always returned alongside the explanation to prevent users from over-interpreting feature attributions.</p>
+    <p>Explanations can also be computed on-demand without saving via <code>POST /api/explain</code>, and re-fetched for a saved scan via <code>GET /api/analyze/{scan_id}?include_explanation=true</code>.</p>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">12. Web Dashboard</div>
+    <p>A single-page web application served from the <code>dashboard/</code> folder as a static mount at <code>/dashboard/</code>. Built in pure HTML/CSS/JavaScript with no frontend framework dependency. Communicates with the backend via the <code>/api/analyze</code> endpoint.</p>
+    <table>
+      <tr><th>File</th><th>Purpose</th></tr>
+      <tr><td><code>dashboard/index.html</code></td><td>Single-page app structure: URL input form, result display panel, history table, statistics section</td></tr>
+      <tr><td><code>dashboard/script.js</code></td><td>Fetch API calls to backend, result rendering, verdict badge colouring, history pagination, chart rendering</td></tr>
+      <tr><td><code>dashboard/style.css</code></td><td>All UI styling — responsive layout, verdict colour scheme, dashboard cards</td></tr>
+    </table>
+    <div class="sub-title">Features</div>
+    <div class="tags">
+      <span class="tag">URL input box with submit</span>
+      <span class="tag">Verdict badge (colour-coded)</span>
+      <span class="tag">Risk score + safety score gauge</span>
+      <span class="tag">ML probability display</span>
+      <span class="tag">Security evidence score</span>
+      <span class="tag">Human-readable reasons list</span>
+      <span class="tag">Scan history table (last 50)</span>
+      <span class="tag">Total / Safe / Suspicious / Malicious stats</span>
+      <span class="tag">7-day daily trend data</span>
+      <span class="tag">Top domains chart</span>
+    </div>
+    <p>The dashboard is served with cache-control headers set to <code>no-cache, must-revalidate</code> so code changes are immediately visible without a hard browser refresh.</p>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">13. Chrome Extension</div>
+    <p>A Manifest V3 Chrome extension that communicates with the locally-running backend to scan every URL the user visits automatically. It does not send URLs to any third-party cloud service.</p>
+    <table>
+      <tr><th>File</th><th>Purpose</th></tr>
+      <tr><td><code>manifest.json</code></td><td>MV3 manifest: version 1.1.0, permissions (tabs, activeTab, storage, webNavigation, declarativeNetRequest, alarms), content script registration</td></tr>
+      <tr><td><code>background/background.js</code></td><td>Service worker: listens to webNavigation.onCompleted events, calls /api/analyze for each tab URL, manages badge icon, intercepts navigations to malicious sites</td></tr>
+      <tr><td><code>content/link-hover.js</code></td><td>Content script: injects into every page at document_idle, detects mouseover on links, calls /api/analyze with save_to_history=false for pre-click hover preview (non-blocking)</td></tr>
+      <tr><td><code>popup/popup.html + popup.js + popup.css</code></td><td>Extension toolbar popup: shows current page verdict, risk score, reasons, and a scan button for manual re-analysis</td></tr>
+      <tr><td><code>options/options.html + options.js + options.css</code></td><td>Settings page: configure backend URL, toggle auto-scan, link hover preview, block-on-malicious preference</td></tr>
+      <tr><td><code>pages/warning.html + warning.js</code></td><td>Full-page warning screen shown when the extension intercepts navigation to a confirmed malicious URL</td></tr>
+      <tr><td><code>rules/static-rules.json</code></td><td>DeclarativeNetRequest static rules (disabled by default — can be enabled for offline blocking without server)</td></tr>
+      <tr><td><code>scripts/i18n.js</code></td><td>Internationalisation helper for extension UI strings</td></tr>
+    </table>
+    <div class="sub-title">Extension Verdict Badges</div>
+    <table>
+      <tr><th>Badge Colour</th><th>Verdict</th></tr>
+      <tr><td>Green</td><td>SAFE — no threats detected</td></tr>
+      <tr><td>Yellow</td><td>SUSPICIOUS — proceed with caution</td></tr>
+      <tr><td>Red</td><td>MALICIOUS — do not proceed</td></tr>
+      <tr><td>Blue</td><td>INCONCLUSIVE — verify before proceeding</td></tr>
+    </table>
+    <p><strong>Permissions used:</strong> <code>tabs</code> (read tab URLs), <code>activeTab</code> (inspect current tab), <code>storage</code> (persist user preferences), <code>webNavigation</code> (intercept navigation events), <code>declarativeNetRequest</code> (optional static blocking rules), <code>alarms</code> (periodic keep-alive for service worker).</p>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">14. Database &amp; Scan History</div>
+    <p>Scan results are persisted to a SQLite database at <code>data/scan_history.db</code>. The database is auto-created on first server startup via <code>create_tables()</code>.</p>
+
+    <div class="sub-title">Schema</div>
+    <table>
+      <tr><th>Table</th><th>Columns</th></tr>
+      <tr><td><code>scan_history</code></td><td>id, url (sanitised), risk_score, safety_score, status, reasons, metadata_json, scanned_at</td></tr>
+      <tr><td><code>user_feedback</code></td><td>id, url, reported_as (safe/malicious), comment, submitted_at</td></tr>
+      <tr><td><code>users</code></td><td>id, name, email, password_hash (Argon2id), created_at</td></tr>
+      <tr><td><code>user_preferences</code></td><td>user_id (FK), preferences_json, updated_at</td></tr>
+    </table>
+
+    <div class="sub-title">URL Sanitisation</div>
+    <p>Before storage, <code>sanitize_url_for_storage()</code> strips query strings and fragments from URLs. This ensures that sensitive query parameters (tokens, session IDs) are never persisted to disk. Only scheme, netloc, and path are stored.</p>
+
+    <div class="sub-title">Auto-Pruning</div>
+    <p>The table is capped at 10,000 rows. Every 100 saves, the oldest rows are pruned atomically in a single DELETE statement. Statistics queries include a 7-day daily trend, aggregate counts by verdict, and a top-6 most-scanned domains chart.</p>
+
+    <div class="sub-title">Indices</div>
+    <p>Three indices are created on <code>scan_history</code>: on <code>scanned_at</code> (time-ordered queries), <code>status</code> (filter by verdict), and <code>url</code> (domain lookup).</p>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">15. API Reference</div>
+    <table>
+      <tr><th>Method</th><th>Path</th><th>Description</th></tr>
+      <tr><td>POST</td><td>/api/v1/analyze</td><td>Full hybrid analysis: ML + rules + threat intel + optional SHAP/domain intel/page content inspection</td></tr>
+      <tr><td>GET</td><td>/api/v1/analyze/{scan_id}</td><td>Re-fetch saved scan with optional on-demand SHAP/domain intel computation</td></tr>
+      <tr><td>POST</td><td>/api/v1/scan</td><td>Lightweight scan: predictor only, saves to history</td></tr>
+      <tr><td>POST</td><td>/api/v1/explain</td><td>On-demand feature attributions without saving to history</td></tr>
+      <tr><td>GET</td><td>/api/v1/history</td><td>Paginated scan history (supports search, status filter, limit)</td></tr>
+      <tr><td>GET</td><td>/api/v1/statistics</td><td>Aggregate counts, 7-day trend, top domains</td></tr>
+      <tr><td>DELETE</td><td>/api/v1/history</td><td>Clear all scan history</td></tr>
+      <tr><td>POST</td><td>/api/v1/feedback</td><td>Submit false-positive / false-negative user report</td></tr>
+      <tr><td>GET</td><td>/api/admin/reload-domains</td><td>Reload trusted_domains.txt without server restart</td></tr>
+      <tr><td>POST</td><td>/api/admin/trusted-domains</td><td>Add a domain to the trusted list at runtime</td></tr>
+      <tr><td>GET</td><td>/api/system/metrics</td><td>Model metadata, feature list, performance stats</td></tr>
+      <tr><td>POST</td><td>/api/auth/register</td><td>User account registration</td></tr>
+      <tr><td>POST</td><td>/api/auth/login</td><td>JWT authentication</td></tr>
+      <tr><td>GET/PUT</td><td>/api/prefs</td><td>User preferences (auto-scan, link preview, etc.)</td></tr>
+      <tr><td>GET</td><td>/health</td><td>Server health check with model metadata</td></tr>
+      <tr><td>GET</td><td>/</td><td>Root welcome response</td></tr>
+    </table>
+    <p>All API endpoints are version-prefixed at <code>/api/v1/</code>. A legacy <code>/api/</code> prefix is also mounted for backwards compatibility with the Chrome extension. Rate limit: 60 requests/minute per IP (configurable via <code>RATE_LIMIT_PER_MINUTE</code>). In production mode (<code>APP_ENV=production</code>), Swagger UI (<code>/docs</code>) and ReDoc (<code>/redoc</code>) are disabled.</p>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">16. File-by-File Directory</div>
+
+    <div class="sub-title">Backend Core</div>
+    <div class="file-cards">
+      <div class="file-card">
+        <div class="fc-path">backend/app/main.py</div>
+        <div class="fc-desc">FastAPI application factory. Registers CORS middleware (with chrome-extension:// pattern allowlist), security headers middleware (X-Content-Type-Options, X-Frame-Options, Referrer-Policy), rate limiter, versioned API router, static dashboard mount, root and health endpoints.</div>
+        <div class="fc-detail">218 lines. Lifespan context manager runs create_tables() once at startup. Dashboard served with no-cache headers. Production mode disables Swagger/ReDoc.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">backend/app/config.py</div>
+        <div class="fc-desc">Frozen dataclass holding all configuration values read from environment variables. Single import point for all env reads across the codebase. Includes JWT secret, CORS origins, GSB API key, threat feed toggles, risk formula weights, rate limit, trusted domains file path.</div>
+        <div class="fc-detail">104 lines. All values have sane defaults. Settings singleton imported as <code>from backend.app.config import settings</code>.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">backend/app/api/routes.py</div>
+        <div class="fc-desc">Main API router. Houses the /analyze endpoint (async, full pipeline with concurrent I/O), /scan (lightweight sync), /explain (on-demand SHAP), and GET /analyze/{scan_id}. Also mounts history, feedback, admin, system, and auth sub-routers. Includes LRU cache (512 URLs) for predict_url() to avoid redundant inference on repeated scans.</div>
+        <div class="fc-detail">828 lines. Thread-pool executor (4 workers) for blocking I/O. Page content inspector fetches up to 50KB HTML with 3s timeout.</div>
+      </div>
+    </div>
+
+    <div class="sub-title">Services</div>
+    <div class="file-cards">
+      <div class="file-card">
+        <div class="fc-path">backend/app/services/predictor.py</div>
+        <div class="fc-desc">The heart of the system. Loads and validates the V7.4 model on import. Implements the full hybrid pipeline: feature derivation, security evidence calculation (35 rules), trusted domain logic, structural danger detection, hybrid verdict policy (10 steps), risk score formula. Contains TRUSTED_REGISTERED_DOMAINS set loaded from trusted_domains.txt, KNOWN_BRANDS (30 brands), SUSPICIOUS_KEYWORDS (33 terms), SUSPICIOUS_TLDS (19 TLDs), HOSTING_PLATFORM_SUFFIXES (12 platforms).</div>
+        <div class="fc-detail">~1200 lines. The main entry point is predict_url(url) which returns a comprehensive dict. reload_trusted_domains() can be called at runtime by the admin API without restarting.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">backend/app/services/url_features_v6.py</div>
+        <div class="fc-desc">Pure-function feature extractor. Parses a URL into its components and computes all 42 features with no network calls. Implements Shannon entropy, IP detection (including decimal-integer and hex-encoded forms), subdomain counting, brand impersonation detection (registered-domain-aware), DGA structure detection, and all V6 additions. Percent-decodes path before keyword matching to defeat encoding evasion.</div>
+        <div class="fc-detail">988 lines. FEATURE_NAMES list at the bottom defines the exact feature order fed to the model.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">backend/app/services/threat_intel.py</div>
+        <div class="fc-desc">Optional threat enrichment layer. Three independent capabilities: (1) Google Safe Browsing v4 API query with 5-min cache, (2) URLhaus live feed query with 5-min cache + built-in vetted test indicators, (3) WHOIS domain-age lookup with 30-min cache, (4) URL shortener resolution with 5-hop limit and 10-min cache.</div>
+        <div class="fc-detail">379 lines. All network calls use httpx with explicit timeouts. Rate-limited responses are propagated as "unknown" reputation, not "safe".</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">backend/app/services/domain_intel.py</div>
+        <div class="fc-desc">On-demand domain intelligence (only when include_domain_intel=true). Runs DNS A/AAAA resolution, TLS certificate inspection, and RDAP registration lookup concurrently via asyncio.gather() + asyncio.to_thread(). Latency is max(dns, tls, rdap) instead of sum. RDAP cached 30 minutes. Supports both async (fetch_domain_intelligence_async) and sync (fetch_domain_intelligence) interfaces.</div>
+        <div class="fc-detail">289 lines. tldextract used for registered-domain extraction. IPv6 literal handling included.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">backend/app/services/explainer.py</div>
+        <div class="fc-desc">Explainable AI module. Three-tier explanation chain: XGBoost native pred_contribs → SHAP TreeExplainer → RF signed-importance fallback. Human-readable descriptions for all 42 features. Confidence assessment function computes model_confidence score, confidence_level (HIGH/MEDIUM/LOW), and uncertain_prediction flag.</div>
+        <div class="fc-detail">259 lines. FEATURE_DESCRIPTIONS dict maps all 42 feature names to plain English. LIMITATIONS list always returned with explanations.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">backend/app/services/auth_service.py</div>
+        <div class="fc-desc">JWT-based authentication service. Password hashing with Argon2id (OWASP-recommended algorithm, PHC winner). Token generation and verification. User account management backed by the users table in SQLite.</div>
+        <div class="fc-detail">Uses argon2-cffi for secure password storage. JWT access tokens expire after 1440 minutes (24h, configurable).</div>
+      </div>
+    </div>
+
+    <div class="sub-title">API Routers</div>
+    <div class="file-cards">
+      <div class="file-card">
+        <div class="fc-path">backend/app/api/routers/admin.py</div>
+        <div class="fc-desc">Admin endpoints for runtime trusted-domain management. POST /admin/trusted-domains adds a domain to the in-memory set and appends it to trusted_domains.txt. GET /admin/reload-domains re-reads the file without restarting. No authentication on these endpoints in the current build (should be secured in production).</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">backend/app/api/routers/history.py</div>
+        <div class="fc-desc">GET /history (paginated, filterable by status and URL search), GET /statistics (totals, 7-day trend, top domains), DELETE /history (clear all), DELETE /history/{id} (delete single entry).</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">backend/app/api/routers/feedback.py</div>
+        <div class="fc-desc">POST /feedback. Accepts user-submitted false-positive or false-negative reports (URL + reported_as + comment). Stored in user_feedback table for future model retraining cycles.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">backend/app/api/routers/system.py</div>
+        <div class="fc-desc">GET /system/metrics. Returns model version, type, feature count, feature names, accuracy/precision/recall from the evaluation report JSON, and overall system status.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">backend/app/api/routers/auth.py</div>
+        <div class="fc-desc">POST /auth/register, POST /auth/login, GET /auth/me. User account registration, JWT login, and profile retrieval endpoints.</div>
+      </div>
+    </div>
+
+    <div class="sub-title">Database</div>
+    <div class="file-cards">
+      <div class="file-card">
+        <div class="fc-path">backend/app/database/db.py</div>
+        <div class="fc-desc">SQLite database module. Creates all 4 tables on startup. save_scan() sanitises URLs before storage and prunes oldest rows when the table exceeds 10,000 rows. get_scan_statistics() computes aggregate counts + 7-day trend + top domains (all in one connection). Full user account and preferences CRUD.</div>
+        <div class="fc-detail">520 lines. All queries use parameterised statements to prevent SQL injection. row_factory=sqlite3.Row for dict-like access.</div>
+      </div>
+    </div>
+
+    <div class="sub-title">ML Training</div>
+    <div class="file-cards">
+      <div class="file-card">
+        <div class="fc-path">ml/training/train_model_v7_4.py</div>
+        <div class="fc-desc">Main training script. Loads base dataset (training_urls_v3.csv), OpenPhish real-world phishing URLs, Tranco top-domain list. Generates 120K synthetic legitimate hard negatives (login pages, search URLs, documentation URLs, long URLs with query params) and 50K synthetic malicious examples (brand impersonation, IP phishing, @ symbol, punycode, suspicious TLDs, deep subdomains, C2-style paths). Uses domain-aware StratifiedGroupKFold split. Trains RandomForestClassifier with 500 estimators. Saves the model package (model + feature_names + thresholds + background_sample + sklearn_version).</div>
+        <div class="fc-detail">~2000+ lines. Fully self-contained. Training time ~5 minutes. Output: ml/saved_models/url_model_v7_4.pkl (~300MB).</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">ml/training/benchmark_models.py</div>
+        <div class="fc-desc">Comparative benchmark of 5 algorithms: Logistic Regression, Decision Tree, Hist Gradient Boosting, Random Forest, XGBoost. Evaluates each on validation and holdout sets. Saves results to ml/saved_models/evaluation_report.json. Run time ~10 minutes. Used to justify the Random Forest selection over other candidates.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">ml/training/validate_model_v7_4.py</div>
+        <div class="fc-desc">Post-training sanity check script. Loads the saved model, runs it against a validation subset, prints accuracy/precision/recall/F1/confusion matrix. Optional step before starting the server.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">ml/training/test_bulk_real_world_urls.py</div>
+        <div class="fc-desc">Bulk real-world URL testing script. Runs the full predict_url() pipeline against a set of known safe and known malicious URLs to verify that the production system behaves correctly end-to-end before deployment.</div>
+      </div>
+    </div>
+
+    <div class="sub-title">ML Data</div>
+    <div class="file-cards">
+      <div class="file-card">
+        <div class="fc-path">ml/dataset/prepared/training_urls_v3.csv</div>
+        <div class="fc-desc">Primary training dataset. 584,132 rows with "url" and "label" (0=legitimate, 1=phishing) columns. Sourced from PhiUSIIL + curated collections. This is the foundation dataset combined with OpenPhish, Tranco, and synthetic augmentations during training.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">ml/dataset/real_world/malicious/openphish.txt</div>
+        <div class="fc-desc">Real-world phishing URLs from OpenPhish community feed. Used for training (up to 20K URLs, 80% split) and reserved holdout (20% via deterministic SHA-256 bucket hash). Provides real observed phishing attack patterns not covered by synthetic generation.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">ml/dataset/real_world/benign/tranco.csv</div>
+        <div class="fc-desc">Tranco top-domain list (up to 30K domains). Provides real-world popular legitimate domains as additional training examples to reduce false positives on well-known sites.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">ml/saved_models/url_model_v7_4.pkl</div>
+        <div class="fc-desc">Trained model artifact (~300MB). Joblib-serialised package containing: RandomForestClassifier (500 trees), feature_names list, feature_count (42), malicious_threshold (0.50), sklearn_version, version ("V7.4"), background_sample (100 training rows for SHAP). SHA-256 fingerprinted at server startup.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">ml/saved_models/evaluation_report.json</div>
+        <div class="fc-desc">Benchmark report from benchmark_models.py. Contains validation and holdout performance metrics for all 5 algorithms, calibrated score thresholds, dataset info, and model limitations. Served by the /system/metrics endpoint.</div>
+      </div>
+    </div>
+
+    <div class="sub-title">Data Directory</div>
+    <div class="file-cards">
+      <div class="file-card">
+        <div class="fc-path">data/trusted_domains.txt</div>
+        <div class="fc-desc">Plain-text file listing 250+ trusted registered domains (one per line, # = comment). Loaded into an in-memory set at startup. Covers search engines, AI platforms, Microsoft, Apple, Meta, Google services, developer tools, CDNs, educational sites, payment services, and Indian government portals. Can be edited and reloaded at runtime without code changes.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">data/scan_history.db</div>
+        <div class="fc-desc">SQLite database file auto-created at first server startup. Contains scan_history, user_feedback, users, and user_preferences tables. Auto-pruned to 10,000 scan rows maximum. Not included in git (auto-created).</div>
+      </div>
+    </div>
+
+    <div class="sub-title">Chrome Extension</div>
+    <div class="file-cards">
+      <div class="file-card">
+        <div class="fc-path">backend/app/extension/manifest.json</div>
+        <div class="fc-desc">MV3 Chrome Extension manifest. Version 1.1.0. Declares 6 permissions (tabs, activeTab, storage, webNavigation, declarativeNetRequest, alarms), host permissions for localhost:8000/8001, service worker background, content script (link-hover.js), popup, options page, and static blocking rules (disabled by default).</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">backend/app/extension/background/background.js</div>
+        <div class="fc-desc">MV3 service worker. Core extension logic: intercepts tab navigation events, calls /api/analyze for the current URL, updates the extension badge icon with the colour-coded verdict, optionally intercepts and redirects to warning.html for MALICIOUS verdicts.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">backend/app/extension/content/link-hover.js</div>
+        <div class="fc-desc">Content script injected into every page. Listens for mouseover events on anchor tags, extracts the href, and silently calls /api/analyze with save_to_history=false for pre-click link preview scanning. Result shown in a tooltip/badge overlay without blocking the user.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">backend/app/extension/popup/ (popup.html, popup.js, popup.css)</div>
+        <div class="fc-desc">Extension toolbar popup UI. Shows the current tab URL's verdict, risk score, and reasons. Includes a manual "Re-scan" button and a link to the full web dashboard.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">backend/app/extension/pages/warning.html + warning.js</div>
+        <div class="fc-desc">Full-page interstitial warning screen displayed when the extension blocks navigation to a confirmed MALICIOUS URL. Shows verdict, risk score, reasons, and options to proceed anyway or go back.</div>
+      </div>
+    </div>
+
+    <div class="sub-title">Root Files</div>
+    <div class="file-cards">
+      <div class="file-card">
+        <div class="fc-path">requirements.txt</div>
+        <div class="fc-desc">All Python dependencies with pinned version ranges. Core: fastapi, uvicorn, starlette, pydantic, python-dotenv, slowapi (rate limiting). ML: scikit-learn, numpy, pandas, joblib, scipy, xgboost. Optional: shap (explainability). URL: tldextract, python-whois. HTTP: httpx. Auth: argon2-cffi.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">README.md</div>
+        <div class="fc-desc">Complete project README. Installation steps, model training commands, Chrome extension setup, verdict table, ML performance results, feature table, environment variable reference, license.</div>
+      </div>
+      <div class="file-card">
+        <div class="fc-path">.gitignore</div>
+        <div class="fc-desc">Standard Python gitignore plus the .pkl model file (too large for git), virtual environment folder, .env secrets file, and .db database file.</div>
+      </div>
+    </div>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">17. ML Benchmark Results</div>
+    <p>Five algorithms were benchmarked on the same dataset split. Results are from the benchmark report (<code>evaluation_report.json</code>).</p>
+
+    <div class="sub-title">Holdout Test Performance</div>
+    <table>
+      <tr><th>Algorithm</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th><th>ROC-AUC</th><th>FPR</th></tr>
+      <tr><td>Hist Gradient Boosting</td><td>98.10%</td><td>98.26%</td><td>92.01%</td><td>95.03%</td><td>99.08%</td><td>0.40%</td></tr>
+      <tr><td>XGBoost</td><td>98.12%</td><td>98.97%</td><td>91.46%</td><td>95.07%</td><td>98.81%</td><td>0.23%</td></tr>
+      <tr><td><strong>Random Forest (selected)</strong></td><td><strong>96.65%</strong></td><td><strong>96.09%</strong></td><td><strong>86.59%</strong></td><td><strong>91.09%</strong></td><td><strong>97.54%</strong></td><td><strong>0.87%</strong></td></tr>
+      <tr><td>Decision Tree</td><td>92.74%</td><td>77.18%</td><td>89.84%</td><td>83.03%</td><td>95.72%</td><td>6.55%</td></tr>
+      <tr><td>Logistic Regression</td><td>85.40%</td><td>59.60%</td><td>81.17%</td><td>68.73%</td><td>92.44%</td><td>13.56%</td></tr>
+    </table>
+    <div class="callout info"><p><strong>Why Random Forest was chosen:</strong> Although Hist Gradient Boosting achieved slightly better holdout metrics, Random Forest was selected for production because it provides native SHAP TreeExplainer support, natively exposes feature_importances_ for the signed-importance fallback, has lower serialisation complexity (no special DMatrix), and is more interpretable for security audit purposes. The production V7.4 model's independently-measured holdout performance (98.27% accuracy, 92.34% recall on 121,905 URLs) exceeds the benchmark numbers shown here because V7.4 was trained on a significantly larger and more diverse dataset than the benchmark sample.</p></div>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">18. Security Hardening</div>
+    <table>
+      <tr><th>Measure</th><th>Implementation</th></tr>
+      <tr><td>Rate limiting</td><td>slowapi: 60 req/min per IP on /analyze and /scan endpoints</td></tr>
+      <tr><td>X-Content-Type-Options</td><td>nosniff — prevents MIME sniffing attacks</td></tr>
+      <tr><td>X-Frame-Options</td><td>DENY — prevents clickjacking</td></tr>
+      <tr><td>Referrer-Policy</td><td>strict-origin-when-cross-origin</td></tr>
+      <tr><td>CORS</td><td>Strict allowlist: localhost:8000, chrome-extension:// (ID pattern), loopback only</td></tr>
+      <tr><td>No query string storage</td><td>sanitize_url_for_storage() strips query and fragment before DB write</td></tr>
+      <tr><td>SQL injection prevention</td><td>All DB queries use parameterised statements</td></tr>
+      <tr><td>Password hashing</td><td>Argon2id (PHC winner, OWASP recommended) via argon2-cffi</td></tr>
+      <tr><td>JWT authentication</td><td>Bearer token with configurable expiry</td></tr>
+      <tr><td>No production Swagger</td><td>/docs and /openapi.json disabled when APP_ENV=production</td></tr>
+      <tr><td>Model integrity</td><td>SHA-256 fingerprint computed at startup, logged for audit</td></tr>
+      <tr><td>sklearn version check</td><td>UserWarning emitted if model's training sklearn ≠ installed sklearn</td></tr>
+      <tr><td>No arbitrary credentials in CORS</td><td>allow_credentials=False on CORS middleware</td></tr>
+      <tr><td>Input validation</td><td>Pydantic models on all API request bodies; URL max 2048 chars</td></tr>
+    </table>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">19. Configuration &amp; Environment Variables</div>
+    <table>
+      <tr><th>Variable</th><th>Default</th><th>Purpose</th></tr>
+      <tr><td><code>GOOGLE_SAFE_BROWSING_API_KEY</code></td><td>(empty)</td><td>Enables GSB v4 threat lookup. System works fully without it.</td></tr>
+      <tr><td><code>URLHAUS_AUTH_KEY</code></td><td>(empty)</td><td>Optional URLhaus API auth key for higher rate limits</td></tr>
+      <tr><td><code>ENABLE_URLHAUS</code></td><td>true</td><td>Set to false to disable URLhaus feed entirely</td></tr>
+      <tr><td><code>UNSHORTEN_URLS</code></td><td>true</td><td>Set to false to skip URL shortener resolution</td></tr>
+      <tr><td><code>JWT_SECRET_KEY</code></td><td>(dev default)</td><td>JWT signing secret — must be changed in production</td></tr>
+      <tr><td><code>ACCESS_TOKEN_EXPIRE_MINUTES</code></td><td>1440 (24h)</td><td>JWT token lifetime</td></tr>
+      <tr><td><code>APP_ENV</code></td><td>development</td><td>Set to "production" to disable Swagger UI and ReDoc</td></tr>
+      <tr><td><code>ALLOWED_ORIGINS</code></td><td>(loopback)</td><td>Comma-separated CORS origins override</td></tr>
+      <tr><td><code>TRUSTED_DOMAINS_FILE</code></td><td>data/trusted_domains.txt</td><td>Path to trusted domains file</td></tr>
+      <tr><td><code>RISK_WEIGHT_ML</code></td><td>0.50</td><td>ML component weight in risk formula</td></tr>
+      <tr><td><code>RISK_WEIGHT_THREAT</code></td><td>0.30</td><td>Threat feed component weight in risk formula</td></tr>
+      <tr><td><code>RISK_WEIGHT_DOMAIN</code></td><td>0.20</td><td>Rule engine component weight in risk formula</td></tr>
+      <tr><td><code>RATE_LIMIT_PER_MINUTE</code></td><td>60</td><td>API rate limit per IP per minute</td></tr>
+      <tr><td><code>ENABLE_LIVE_THREAT_FEEDS</code></td><td>true</td><td>Master toggle for all external threat lookups</td></tr>
+      <tr><td><code>ENABLE_LIVE_DOMAIN_INTEL</code></td><td>true</td><td>Toggle for DNS/TLS/RDAP domain intelligence</td></tr>
+    </table>
+  </div>
+
+  
+  <div class="section">
+    <div class="section-title">20. Limitations &amp; Known Bounds</div>
+    <table>
+      <tr><th>Limitation</th><th>Detail</th></tr>
+      <tr><td>Lexical analysis only</td><td>The model analyses the URL string structure. It does not execute JavaScript, render DOM, or simulate browser behaviour. Dynamic phishing sites that look normal to static analysis can evade detection without enabling page content inspection.</td></tr>
+      <tr><td>No dataset diversity guarantee</td><td>The training data may not represent the full diversity of real-world phishing campaigns. Novel obfuscation techniques not seen during training may reduce recall.</td></tr>
+      <tr><td>Novel domains evade</td><td>Very new phishing domains without established patterns may land in the SAFE or INCONCLUSIVE band until more structural signals accumulate.</td></tr>
+      <tr><td>Short URL opacity</td><td>URL shortener resolution requires network access. Without it, only the shortener domain is analysed, not the destination. Resolution failure is treated as "destination unknown", not "safe".</td></tr>
+      <tr><td>Model distribution shift</td><td>Performance may degrade if deployed against a significantly different URL distribution (e.g., enterprise internal URLs or region-specific phishing patterns not in training data).</td></tr>
+      <tr><td>No zero-day threat feed</td><td>Google Safe Browsing and URLhaus only flag URLs that have been reported and indexed. Brand-new attack infrastructure takes time to appear in feeds.</td></tr>
+      <tr><td>Hosting-platform cap</td><td>URLs on github.io, vercel.app, etc. are capped at SUSPICIOUS even with high ML confidence, because the platform itself is not malicious. This slightly reduces recall on hosted phishing pages.</td></tr>
+      <tr><td>Trusted domain attack surface</td><td>A legitimately compromised trusted domain (e.g., a malicious redirect on google.com) would receive a SAFE verdict unless structural danger indicators are present (cross-domain redirect detection partially mitigates this).</td></tr>
+    </table>
+  </div>
+
+  <hr />
+
+  <div class="callout info">
+    <p><strong>Summary:</strong> The Malicious URL Detection System is a production-grade, fully self-contained URL security scanner implementing a 14-step hybrid detection pipeline. It combines a 42-feature Random Forest classifier (98.27% accuracy on 121,905 holdout URLs) with 35 deterministic security rules, 4 live threat intelligence channels, a trusted-domain safeguard for 250+ legitimate sites, honest INCONCLUSIVE verdicts for genuine uncertainty, SHAP explainability, a web dashboard, and a Chrome MV3 extension — all running locally without any cloud AI dependency.</p>
+  </div>
+
+  <div class="footer">
+    Made with IBM Bob
+  </div>
+
+</div>
+</body>
+</html>

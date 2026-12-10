@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Malicious URL Detector</title>
+    <title>URL SHIELD</title>
     <link rel="stylesheet" href="popup.css">
 </head>
 
@@ -16,7 +16,7 @@
     <div class="header">
         <div class="header-icon">🛡️</div>
         <div class="header-content">
-            <h1>URL Detector</h1>
+            <h1>URL SHIELD</h1>
             <p>Real-Time Security Analysis</p>
         </div>
         <!-- SERVER STATUS INDICATOR -->
@@ -24,6 +24,18 @@
             <span class="server-status-dot"></span>
             <span id="server-status-text">...</span>
         </div>
+    </div>
+
+    <!-- QUICK NAV BUTTONS — always visible, side by side, above the URL box -->
+    <div class="quick-nav-row">
+        <button id="open-dashboard-btn" class="quick-nav-btn quick-nav-btn--dashboard" type="button">
+            <span>📊</span>
+            <span>Dashboard</span>
+        </button>
+        <button id="open-settings-btn" class="quick-nav-btn quick-nav-btn--settings" type="button">
+            <span>⚙</span>
+            <span>Settings</span>
+        </button>
     </div>
 
     <!-- CURRENT URL + MANUAL ENTRY -->
@@ -98,24 +110,6 @@
             <ul id="reasons">
                 <!-- Reasons added by popup.js -->
             </ul>
-        </div>
-
-        <!-- DASHBOARD & SETTINGS BUTTONS -->
-        <div class="action-buttons-stack">
-            <button id="open-dashboard-btn" class="action-btn-dashboard" type="button">
-                <span class="action-btn-icon">📊</span>
-                <div class="action-btn-text">
-                    <strong>Open Dashboard</strong>
-                    <small>View full analysis &amp; history</small>
-                </div>
-            </button>
-            <button id="open-settings-btn" class="action-btn-settings" type="button">
-                <span class="action-btn-icon">⚙</span>
-                <div class="action-btn-text">
-                    <strong>Settings</strong>
-                    <small>Configure scanner preferences</small>
-                </div>
-            </button>
         </div>
 
     </div>

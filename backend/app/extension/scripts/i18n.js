@@ -1,5 +1,5 @@
 // ============================================================
-// Localization Dictionary (English, Hindi, Hinglish)
+// URL SHIELD — Localization Dictionary (English, Hindi, Hinglish)
 // ============================================================
 
 (function (globalScope) {

@@ -572,77 +572,53 @@ body {
 }
 
 /* =========================================================
-   ACTION BUTTONS — Dashboard & Settings (big, colorful, stacked)
+   QUICK NAV ROW — Dashboard & Settings, side by side above URL box
 ========================================================= */
 
-.action-buttons-stack {
+.quick-nav-row {
     display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-top: 14px;
-    margin-bottom: 2px;
+    gap: 8px;
+    margin: 10px 16px 0;
 }
 
-.action-btn-dashboard,
-.action-btn-settings {
+.quick-nav-btn {
+    flex: 1;
     display: flex;
     align-items: center;
-    gap: 14px;
-    width: 100%;
-    padding: 13px 16px;
-    border-radius: 12px;
+    justify-content: center;
+    gap: 5px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    font-weight: 700;
     cursor: pointer;
-    text-align: left;
     transition: transform 0.1s, background 0.15s;
+    border: 1.5px solid transparent;
+    white-space: nowrap;
 }
 
-.action-btn-dashboard:active,
-.action-btn-settings:active {
-    transform: scale(0.98);
+.quick-nav-btn:active {
+    transform: scale(0.97);
 }
 
-/* Dashboard — light blue tint */
-.action-btn-dashboard {
+/* Dashboard — blue tint */
+.quick-nav-btn--dashboard {
     background: #eff6ff;
-    border: 1.5px solid #bfdbfe;
+    border-color: #bfdbfe;
     color: #1d4ed8;
 }
 
-.action-btn-dashboard:hover {
+.quick-nav-btn--dashboard:hover {
     background: #dbeafe;
 }
 
-/* Settings — light purple tint */
-.action-btn-settings {
+/* Settings — purple tint */
+.quick-nav-btn--settings {
     background: #f5f3ff;
-    border: 1.5px solid #ddd6fe;
+    border-color: #ddd6fe;
     color: #6d28d9;
 }
 
-.action-btn-settings:hover {
+.quick-nav-btn--settings:hover {
     background: #ede9fe;
-}
-
-.action-btn-icon {
-    font-size: 22px;
-    flex-shrink: 0;
-    line-height: 1;
-}
-
-.action-btn-text {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-}
-
-.action-btn-text strong {
-    font-size: 13.5px;
-    font-weight: 700;
-    letter-spacing: 0.1px;
-}
-
-.action-btn-text small {
-    font-size: 10.5px;
-    opacity: 0.75;
-    font-weight: 400;
 }

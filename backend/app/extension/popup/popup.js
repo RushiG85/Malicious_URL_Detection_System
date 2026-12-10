@@ -804,7 +804,7 @@ async function analyzeCurrentURL() {
 
 // INITIALIZE POPUP
 document.addEventListener("DOMContentLoaded", async () => {
-    console.log("[POPUP] Initializing V7.4 URL Detector");
+    console.log("[POPUP] Initializing V7.4 URL SHIELD");
 
     // Probe server status immediately (non-blocking)
     probeServerStatus();
@@ -872,10 +872,17 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     }
 
-    // Open Dashboard
+    // Open Dashboard — works offline: reads stored URL (or default) without waiting for server
     if (openDashboardBtn) {
         openDashboardBtn.addEventListener("click", async () => {
-            const base = await getResolvedBase();
+            // Read base URL from storage first (instant, no network), fall back to default
+            let base = "http://127.0.0.1:8000";
+            try {
+                const stored = await chrome.storage.local.get("detectorSettings");
+                if (stored?.detectorSettings?.backendUrl) {
+                    base = stored.detectorSettings.backendUrl.replace(/\/+$/, "");
+                }
+            } catch { /* use default */ }
             chrome.tabs.create({ url: `${base}/dashboard/` });
         });
     }

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Malicious URL Detector",
+  "name": "URL SHIELD",
   "version": "1.1.0",
-  "description": "Detects potentially malicious and phishing URLs using a local security analyzer with pre-click link previews.",
+  "description": "URL SHIELD — detects potentially malicious and phishing URLs using a local security analyzer with pre-click link previews.",
 
   "permissions": [
     "tabs",
@@ -39,7 +39,7 @@
 
   "action": {
     "default_popup": "popup/popup.html",
-    "default_title": "Malicious URL Detector"
+    "default_title": "URL SHIELD"
   },
 
   "options_page": "options/options.html",

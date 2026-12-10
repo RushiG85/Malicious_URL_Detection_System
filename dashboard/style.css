@@ -505,55 +505,6 @@ body {
 }
 
 
-.project-header::before {
-    content: "";
-
-    position: absolute;
-
-    width: 220px;
-    height: 220px;
-
-    right: -80px;
-    top: -100px;
-
-    border-radius: 50%;
-
-    background:
-        rgba(
-            96,
-            165,
-            250,
-            0.14
-        );
-
-    pointer-events: none;
-}
-
-
-.project-header::after {
-    content: "";
-
-    position: absolute;
-
-    width: 130px;
-    height: 130px;
-
-    left: 42%;
-    bottom: -100px;
-
-    border-radius: 50%;
-
-    background:
-        rgba(
-            255,
-            255,
-            255,
-            0.04
-        );
-
-    pointer-events: none;
-}
-
 
 .project-header-left {
     display: flex;
