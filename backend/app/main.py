@@ -12,6 +12,7 @@ Responsibilities:
 - Root and health endpoints
 """
 
+import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -58,8 +59,14 @@ logging.basicConfig(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from backend.app.services.openphish import maintain_feeds
     create_tables()
-    yield
+    feeds = asyncio.create_task(maintain_feeds())
+    try:
+        yield
+    finally:
+        feeds.cancel()
+        await asyncio.gather(feeds, return_exceptions=True)
 
 
 # ---------------------------------------------------------------------------
@@ -67,8 +74,8 @@ async def lifespan(app: FastAPI):
 # ---------------------------------------------------------------------------
 
 # Production hardening: disable Swagger / ReDoc when APP_ENV=production
-_APP_ENV = settings.app_env
-_IS_PRODUCTION = settings.is_production
+_APP_ENV = os.getenv("APP_ENV", settings.app_env).strip().lower()
+_IS_PRODUCTION = _APP_ENV == "production"
 
 app = FastAPI(
     title="Malicious URL Detection API",
@@ -197,9 +204,9 @@ def health_check():
         MALICIOUS_THRESHOLD,
         MODEL_PACKAGE,
     )
-    model_version = MODEL_PACKAGE.get("version", "V7.4")
+    model_version = MODEL_PACKAGE.get("model_version", "unavailable")
     return {
-        "status": "healthy",
+        "status": "healthy" if FEATURE_COUNT else "degraded",
         "environment": _APP_ENV,
         "threat_intel": {
             "google_safe_browsing_configured": settings.gsb_configured,
@@ -207,7 +214,7 @@ def health_check():
         },
         "model": {
             "version": model_version,
-            "type": "RandomForestClassifier",
+            "type": MODEL_PACKAGE.get("model_type", "RandomForestClassifier"),
             "path": os.path.basename(MODEL_PATH),
             "feature_count": FEATURE_COUNT,
             "features": FEATURE_NAMES,

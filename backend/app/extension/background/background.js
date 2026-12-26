@@ -12,7 +12,7 @@ const DEFAULT_DETECTOR_SETTINGS = {
     autoScanEnabled: true,
     blockMalicious: true,
     linkHoverEnabled: true,
-    fetchContentEnabled: false,
+    fetchContentEnabled: true,
     saveHistoryEnabled: true,
     language: "en"
 };
@@ -35,7 +35,7 @@ async function getDetectorSettings() {
             ...(stored && stored.detectorSettings ? stored.detectorSettings : {})
         };
     } catch {
-        return { ...DEFAULT_DETECTOR_SETTINGS };
+        return { ...DEFAULT_DETECTOR_SETTINGS, fetchContentEnabled: false };
     }
 }
 
@@ -523,9 +523,12 @@ async function clearTabScan(tabId) {
 // BACKEND ANALYSIS
 // ============================================================
 
+const scanTokens = new Map();
+const AUTO_SCAN_WINDOW_MS = 10000;
 async function analyzeURL(
     url,
-    tabId = null
+    tabId = null,
+    automatic = false
 ) {
 
     url = normalizeURL(url);
@@ -583,6 +586,27 @@ async function analyzeURL(
     // --------------------------------------------------------
 
     const settings = await getDetectorSettings();
+    const inspect = settings.fetchContentEnabled !== false;
+    if (automatic && !settings.autoScanEnabled) return null;
+    let signals;
+    if (inspect && tabId != null) {
+        try {
+            signals = await chrome.tabs.sendMessage(tabId, {action: "readFormSignals", url}, {frameId: 0});
+        } catch { /* A page that is still loading can still be inspected by the backend. */ }
+    }
+    const key = JSON.stringify([url, inspect, Boolean(signals?.checked), Boolean(signals?.sensitive),
+        Boolean(signals?.unsafe), settings.backendUrl, settings.saveHistoryEnabled]);
+    if (automatic) {
+        const tab = await chrome.tabs.get(tabId);
+        if (tab.url !== url) return null;
+        const previous = scanTokens.get(tabId);
+        if (previous?.key === key && Date.now() - previous.started < AUTO_SCAN_WINDOW_MS) {
+            // Reapply blocking for repeat visits without writing duplicate history.
+            return previous.result || null;
+        }
+    }
+    const token = {url, key, started: Date.now()};
+    if (tabId != null) scanTokens.set(tabId, token);
     const result = await fetchApiWithFallback(
         "/api/analyze",
         {
@@ -592,13 +616,22 @@ async function analyzeURL(
             },
             body: JSON.stringify({
                 url: url,
-                fetch_content: Boolean(settings.fetchContentEnabled),
+                fetch_content: inspect,
+                rendered_page_state: inspect ? (signals?.state || "unavailable") : "disabled",
+                rendered_page_checked: inspect && signals?.checked === true,
+                rendered_sensitive: inspect && signals?.sensitive === true,
+                rendered_unsafe_action: inspect && signals?.unsafe === true,
                 save_to_history: settings.saveHistoryEnabled !== false
             })
         }
-    );
+    ).catch(err => {
+        if (scanTokens.get(tabId) === token) scanTokens.delete(tabId);
+        throw err;
+    });
 
 
+    if (tabId != null && scanTokens.get(tabId) !== token) return null;
+    token.result = result;
     log(
         "Backend result:",
         result
@@ -711,7 +744,8 @@ async function checkURL(
         const result =
             await analyzeURL(
                 url,
-                tabId
+                tabId,
+                true
             );
 
 
@@ -726,11 +760,7 @@ async function checkURL(
             ).toUpperCase();
 
 
-        const riskScore =
-            Number(
-                result.risk_score ?? 0
-            );
-
+        const riskScore = result.risk_score ?? "unavailable";
 
         log(
             "Final decision:",
@@ -792,6 +822,7 @@ async function checkURL(
                 if (
                     currentTab &&
                     currentTab.url &&
+                    currentTab.url === url &&
                     !isWarningPage(
                         currentTab.url
                     )
@@ -840,9 +871,7 @@ async function checkURL(
         // SAFE
         // ====================================================
 
-        log(
-            "Safe URL."
-        );
+        log(status === "SAFE" ? "Safe URL." : "No definitive verdict.");
 
 
         return result;
@@ -955,6 +984,18 @@ chrome.runtime.onMessage.addListener(
         // ====================================================
         // PRE-CLICK LINK HOVER PREVIEW
         // ====================================================
+
+        if (message.action === "renderedFormChanged") {
+            const id = sender.tab?.id;
+            const url = sender.url;
+            if (sender.frameId !== 0 || id == null || !url || isUnsupportedURL(url)) return false;
+            getDetectorSettings().then(async cfg => {
+                if (!cfg.autoScanEnabled || !cfg.fetchContentEnabled || pendingTimers.has(id)) return;
+                const tab = await chrome.tabs.get(id);
+                if (tab.url === url) scheduleScan(id, url);
+            }).catch(() => {});
+            return false;
+        }
 
         if (message.action === "checkLinkHover") {
             const hoverUrl = normalizeURL(message.url);
@@ -1442,6 +1483,11 @@ chrome.tabs.onUpdated.addListener(
             return;
         }
 
+        // Ignore responses from the previous page, including during the debounce delay.
+        const sameURL = scanTokens.get(tabId)?.url === normalizeURL(changeInfo.url);
+        if (!sameURL) scanTokens.delete(tabId);
+        clearTimeout(pendingTimers.get(tabId));
+        pendingTimers.delete(tabId);
 
         const url =
             normalizeURL(
@@ -1494,9 +1540,7 @@ chrome.tabs.onUpdated.addListener(
         // Old result is no longer valid
         // ----------------------------------------------------
 
-        clearTabScan(
-            tabId
-        );
+        if (!sameURL) clearTabScan(tabId);
 
 
         log(
@@ -1586,6 +1630,7 @@ chrome.tabs.onRemoved.addListener(
         );
 
 
+        scanTokens.delete(tabId);
         allowedUrls.delete(
             tabId
         );

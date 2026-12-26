@@ -1,0 +1,22 @@
+{
+  "ml/dataset/prepared/training_urls_v3.csv": {
+    "rows": 573001,
+    "sha256": "e6f78aa0b97f71fae4f5a459a181e70a6f85a1f776657e361f1e1558b8f3f47d"
+  },
+  "ml/dataset/real_world/mixed/malicious_phish.csv": {
+    "rows": 544168,
+    "sha256": "1558787884859eb9541e9768bdb163d5057a11a5f4b4216e3dd1714604d9d1f1"
+  },
+  "ml/dataset/real_world/mixed/phishing_site_urls.csv": {
+    "rows": 66301,
+    "sha256": "ef80bbc91dafe5c3c8004198afca93a008ccefb356480180959ae98123005d01"
+  },
+  "ml/dataset/real_world/benign/tranco.csv": {
+    "rows": 785500,
+    "sha256": "6e02ffb1dd94b2623cf5f5bfb7ae150b10e6d06878d337b4387c63fa5fd1bb3a"
+  },
+  "ml/dataset/real_world/malicious/openphish.txt": {
+    "rows": 300,
+    "sha256": "18730372e9000fef5a28d0b69842e563858368f720dd2e86931ac5339e767552"
+  }
+}

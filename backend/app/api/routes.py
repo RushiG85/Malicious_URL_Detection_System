@@ -14,12 +14,16 @@ Endpoints:
 """
 
 import asyncio
+import ipaddress
 import logging
 import re
+import socket
+import ssl
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -51,19 +55,24 @@ from backend.app.services.explainer import (
     compute_confidence_assessment,
     compute_feature_explanation,
 )
+from backend.app.services.risk_engine import _build_final_decision, _normalize_status, _clamp_score, _safety_score
 from backend.app.services.predictor import (
     BACKGROUND_SAMPLE,
     DECISION_THRESHOLDS,
+    MALICIOUS_THRESHOLD,
     FEATURE_NAMES,
     RF_MODEL,
+    is_hosting_domain, is_informational_path,
+    normalize_url_for_analysis,
     predict_url,
 )
+from backend.app.services.openphish import lookup as openphish_listed, database_lookup, PHISHING_DB
 from backend.app.services.threat_intel import (
     check_google_safe_browsing,
     check_urlhaus,
     domain_age_risk,
     get_domain_age_days,
-    resolve_short_url,
+    resolve_short_url, _is_shortener_url,
 )
 
 logger = logging.getLogger("url_detection.api")
@@ -81,6 +90,10 @@ _io_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="threat_inte
 
 class URLRequest(BaseModel):
     url: str = Field(..., min_length=1, max_length=2048, description="URL to analyze")
+    rendered_sensitive: bool = False
+    rendered_page_checked: bool = False
+    rendered_page_state: str = "unspecified"
+    rendered_unsafe_action: bool = False
     fetch_content: bool = Field(
         default=False,
         description=(
@@ -115,9 +128,33 @@ class URLRequest(BaseModel):
 # the same homepage on every tab focus (which is very common).
 # Cache is process-local and invalidated on server restart.
 
+def _loopback(url):
+    host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return (getattr(address, "ipv4_mapped", None) or address).is_loopback
+
+
+def _cached_predict(url: str):
+    from backend.app.services import predictor
+    if _loopback(url):
+        target = urlsplit(url)
+        if (target.scheme in ("http", "https") and target.username is None
+                and re.fullmatch(r"[/a-zA-Z0-9_-]*", target.path)
+                and not target.query and not target.fragment):
+            return dict(url=url, status="INCONCLUSIVE", prediction="INCONCLUSIVE",
+                        risk_score=0, safety_score=100, model_version="local",
+                        reasons=["Local service outside the public URL model's scope. Safety unverified."])
+    return _predict_for_policy(url, predictor.TRUSTED_REGISTERED_DOMAINS)
+
+
 @lru_cache(maxsize=512)
-def _cached_predict(url: str) -> dict:
-    """Thin wrapper around predict_url so lru_cache can key on the URL string."""
+def _predict_for_policy(url: str, policy: frozenset) -> dict:
+    """Cache predictions only for the current trust policy."""
     return predict_url(url)
 
 
@@ -134,67 +171,29 @@ _CONTENT_BRANDS = {
 }
 
 
-def _inspect_page_content(url: str, registered_domain: str) -> tuple[int, list[str]]:
-    """Fetch the page HTML and scan for phishing signals.
-
-    Returns (score_delta, reasons) where score_delta is added to the
-    security evidence score.  Errors are silently ignored — the main
-    pipeline is unaffected if the fetch fails.
-
-    Checks performed:
-      1. Password input field present
-      2. Form action points to a different domain (cross-domain POST)
-      3. Hidden iframe present
-      4. Obfuscated JavaScript (eval, atob, unescape, fromCharCode)
-      5. Page title contains a known brand name while the domain does not
-
-    Hard limits:
-      - 3-second total timeout
-      - Response body truncated to 50 KB
-    """
-    score = 0
-    reasons: list[str] = []
-
+def _inspect_page_content(url: str, registered_domain: str, chain=None, flags=None) -> tuple[int | None, list[str]]:
+    """A missing score means the requested inspection could not complete."""
     try:
-        import httpx
-        from urllib.parse import urlsplit
+        from backend.app.services.content_inspector import inspect_public, form_signals, PageUnavailable
+        from backend.app.services.predictor import get_registered_domain
 
-        with httpx.Client(timeout=3.0, follow_redirects=True, verify=False) as client:
-            resp = client.get(url, headers={"User-Agent": "Mozilla/5.0"})
-
-        # Truncate to 50 KB to avoid processing huge pages
-        raw = resp.text[:51200]
+        destination, raw = inspect_public(url, chain=chain)
+        if not raw.strip():
+            raise PageUnavailable("empty_html")
+        registered_domain = get_registered_domain(urlsplit(destination).hostname or "")
+        score, reasons = form_signals(destination, raw, flags)
         html = raw.lower()
-
-        # 1. Password input field
-        if re.search(r'<input[^>]+type\s*=\s*["\']?password', html):
-            score += 2
-            reasons.append("Page contains a password input field")
-
-        # 2. Cross-domain form action
-        form_actions = re.findall(r'<form[^>]+action\s*=\s*["\']([^"\'>\s]+)', html)
-        for action in form_actions:
-            action = action.strip()
-            if action.startswith("http://") or action.startswith("https://"):
-                try:
-                    action_host = (urlsplit(action).hostname or "").lower()
-                    # derive registered domain of the form target (simple 2-label)
-                    action_parts = action_host.rstrip(".").split(".")
-                    action_reg = ".".join(action_parts[-2:]) if len(action_parts) >= 2 else action_host
-                    if action_reg and action_reg != registered_domain:
-                        score += 4
-                        reasons.append(
-                            f"Form submits to a different domain ({action_reg}) "
-                            "than the page domain — common phishing pattern"
-                        )
-                        break
-                except Exception:
-                    pass
-
-        # 3. Hidden iframe
-        if re.search(r'<iframe[^>]+(width\s*=\s*["\']?0|height\s*=\s*["\']?0|display\s*:\s*none)', html):
-            score += 2
-            reasons.append("Page contains a hidden iframe")
+        if chain and len(chain) > 1:
+            domains = [get_registered_domain(urlsplit(v).hostname or "") for v in chain]
+            if len(set(domains)) >= 3:
+                score += 2
+                reasons.append("Redirect chain crosses several unrelated domains")
+            if any(a.startswith("https://") and b.startswith("http://") for a, b in zip(chain, chain[1:])):
+                score += 3
+                reasons.append("Redirect changes from HTTPS to unencrypted HTTP")
+            if domains[0] != domains[-1] and score >= 2:
+                score += 1
+                reasons.append("The inspected page is on a different site")
 
         # 4. Obfuscated JavaScript
         obfuscation_hits = sum([
@@ -214,16 +213,30 @@ def _inspect_page_content(url: str, registered_domain: str) -> tuple[int, list[s
         title_match = re.search(r"<title[^>]*>(.*?)</title>", html, re.DOTALL)
         if title_match:
             title_text = title_match.group(1).lower()
-            for brand in _CONTENT_BRANDS:
-                if brand in title_text and brand not in registered_domain:
+            for brand in sorted(_CONTENT_BRANDS):
+                if re.search(r"\b" + re.escape(brand) + r"\b", title_text) and brand not in registered_domain:
                     score += 3
+                    if flags is not None:
+                        flags["title_mismatch"] = True
                     reasons.append(
                         f"Page title references '{brand}' but the domain is not {brand}.com"
                     )
                     break
 
     except Exception as exc:
-        logger.debug("Page content inspection failed for %r: %s", url, exc)
+        logger.debug("HTML inspection failed (%s)", type(exc).__name__)
+        if flags is not None:
+            if isinstance(exc, PageUnavailable):
+                flags["failure"] = exc.reason
+            elif isinstance(exc, ssl.SSLCertVerificationError):
+                flags["failure"] = "certificate_verification"
+            elif isinstance(exc, socket.gaierror):
+                flags["failure"] = "dns"
+            elif isinstance(exc, TimeoutError):
+                flags["failure"] = "timeout"
+            else:
+                flags["failure"] = "fetch_or_parse"
+        return None, ["HTML inspection could not be completed. Page content is unverified."]
 
     return (min(score, 10), reasons)
 
@@ -231,73 +244,6 @@ def _inspect_page_content(url: str, registered_domain: str) -> tuple[int, list[s
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
-
-def _normalize_status(value) -> str:
-    """Map any status/prediction value to one of SAFE / SUSPICIOUS / MALICIOUS / INCONCLUSIVE / UNKNOWN."""
-    if value is None:
-        return "UNKNOWN"
-    s = str(value).strip().upper()
-    if s in ("PHISHING", "DANGEROUS", "UNSAFE"):
-        return "MALICIOUS"
-    if s == "LEGITIMATE":
-        return "SAFE"
-    return s
-
-
-def _clamp_score(value) -> int:
-    """Clamp a numeric value to the integer range [0, 100]."""
-    try:
-        value = float(value)
-    except (TypeError, ValueError):
-        value = 0.0
-    return int(max(0.0, min(100.0, round(value))))
-
-
-def _safety_score(risk_score) -> int:
-    """Safety score is the arithmetic inverse of risk score."""
-    return _clamp_score(100 - _clamp_score(risk_score))
-
-
-def _build_final_decision(rule_result: dict, ml_result: dict) -> dict:
-    """
-    Derive the authoritative final classification from the V7.4 predictor output.
-
-    The predictor already combines ML, feature rules, and trusted-domain logic.
-    This function enforces that the risk score stays inside the correct band for
-    each status and assembles the common decision fields.
-    """
-    _VALID_STATUSES = {"SAFE", "SUSPICIOUS", "MALICIOUS", "INCONCLUSIVE"}
-
-    status = _normalize_status(
-        ml_result.get("status")
-        or ml_result.get("final_status")
-        or ml_result.get("prediction")
-        or "UNKNOWN"
-    )
-    if status not in _VALID_STATUSES:
-        status = _normalize_status(rule_result.get("status", "SUSPICIOUS"))
-    if status not in _VALID_STATUSES:
-        status = "SUSPICIOUS"
-
-    risk = _clamp_score(ml_result.get("risk_score", rule_result.get("risk_score", 50)))
-    thr = DECISION_THRESHOLDS
-    if status == "SAFE":
-        risk = min(risk, thr["safe_max_score"])
-    elif status == "SUSPICIOUS":
-        risk = max(thr["suspicious_min_score"], min(thr["suspicious_max_score"], risk))
-    elif status == "INCONCLUSIVE":
-        # INCONCLUSIVE sits in 40–55 — uncertain, not clean, not flagged
-        risk = max(40, min(55, risk))
-    else:
-        risk = max(thr["malicious_min_score"], min(thr["malicious_max_score"], risk))
-
-    return {
-        "status": status,
-        "risk_score": risk,
-        "safety_score": _safety_score(risk),
-        "decision_source": str(ml_result.get("final_decision_source", "V7.4 Unified Predictor")),
-    }
-
 
 # ---------------------------------------------------------------------------
 # POST /api/analyze — full hybrid analysis
@@ -307,7 +253,7 @@ def _build_final_decision(rule_result: dict, ml_result: dict) -> dict:
 @limiter.limit("60/minute")
 async def analyze_url_endpoint(request: Request, url_request: URLRequest):
     """
-    Analyze a URL using the full V7.4 hybrid pipeline.
+    Analyze a URL using the active hybrid pipeline.
 
     Runs ML prediction, Google Safe Browsing lookup, and WHOIS domain-age
     check concurrently via asyncio.gather() so external I/O does not block
@@ -331,41 +277,43 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
 
         loop = asyncio.get_event_loop()
 
+        t0 = time.monotonic()
         # --- Step 1: Resolve URL shorteners BEFORE analysis ---
-        resolved_url = await loop.run_in_executor(
-            _io_executor, resolve_short_url, submitted_url
+        chain = []
+        resolved_url = submitted_url if _loopback(submitted_url) else await loop.run_in_executor(
+            _io_executor, resolve_short_url, submitted_url, chain
         )
         was_shortened = resolved_url != submitted_url
-        analysis_url = resolved_url  # analyze the final destination
+        analysis_url = normalize_url_for_analysis(resolved_url)
+        local = _loopback(analysis_url)
 
-        t0 = time.monotonic()
+        async def remote_check(check):
+            if local:
+                return None
+            return await loop.run_in_executor(_io_executor, check, analysis_url)
+
         # --- Step 2: Run ML prediction + threat-intel enrichment concurrently ---
         # Domain intel now uses its own async gather (DNS+TLS+RDAP in parallel),
         # so we await it directly instead of pushing it into the thread-pool.
         domain_intel_coro = (
             fetch_domain_intelligence_async(analysis_url)
-            if url_request.include_domain_intel
+            if url_request.include_domain_intel and not local
             else asyncio.sleep(0, result=None)
         )
-        ml_result, gsb_result, urlhaus_result, domain_age, domain_intel = await asyncio.gather(
-            loop.run_in_executor(_io_executor, _cached_predict, analysis_url),
-            loop.run_in_executor(_io_executor, check_google_safe_browsing, analysis_url),
-            loop.run_in_executor(_io_executor, check_urlhaus, analysis_url),
-            loop.run_in_executor(_io_executor, get_domain_age_days, analysis_url),
-            domain_intel_coro,
+        page_chain, page_flags = [], {}
+        page_task = (
+            loop.run_in_executor(_io_executor, _inspect_page_content, analysis_url, "", page_chain, page_flags)
+            if url_request.fetch_content and not local else asyncio.sleep(0, result=(0, []))
         )
-        elapsed_ms = round((time.monotonic() - t0) * 1000)
-
+        ml_result, gsb_result, urlhaus_result, domain_age, domain_intel, page = await asyncio.gather(
+            loop.run_in_executor(_io_executor, _cached_predict, analysis_url),
+            remote_check(check_google_safe_browsing),
+            remote_check(check_urlhaus),
+            remote_check(get_domain_age_days),
+            domain_intel_coro, page_task,
+        )
         if not isinstance(ml_result, dict):
             raise ValueError("The URL predictor returned invalid data.")
-
-        logger.info(
-            "analyzed url=%r status=%s risk=%s elapsed_ms=%d",
-            submitted_url,
-            ml_result.get("status", "UNKNOWN"),
-            ml_result.get("risk_score", 0),
-            elapsed_ms,
-        )
 
         # Build a legacy-compatible rule_result alias (the predictor is authoritative).
         url = str(ml_result.get("url") or submitted_url)
@@ -396,8 +344,8 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
             or ml_result.get("ml_legitimate_probability")
             or 0.0
         )
-        ml_risk_score = _clamp_score(ml_result.get("risk_score", 0))
-        ml_risk_level = _normalize_status(ml_result.get("risk_level", "SAFE"))
+        ml_risk_score = _clamp_score(ml_probability)
+        ml_risk_level = _normalize_status(ml_result.get("ml_risk_level", ml_prediction))
 
         # Feature dict.
         features = ml_result.get("features", {})
@@ -442,7 +390,48 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
         elif urlhaus_rate_limited:
             reasons.append("URLhaus threat feed rate-limited — reputation UNKNOWN, treat with caution")
 
-        confirmed_threat = gsb_flagged or urlhaus_flagged
+        # Apply exact URL checks to the submitted address and every observed hop.
+        checked_urls = tuple(dict.fromkeys((submitted_url, *chain, analysis_url, *page_chain)))
+        def local_result(lookup):
+            results = [lookup(item) for item in checked_urls]
+            if any(results):
+                return True
+            return None if None in results else False
+
+        local_match = local_result(openphish_listed)
+        db_enabled = PHISHING_DB.is_file()
+        db_match = local_result(database_lookup) if db_enabled else None
+        openphish_flagged = local_match is True
+
+        def feed_status(result, flagged):
+            if flagged:
+                return "matched"
+            if result is None:
+                return "disabled"
+            if result.get("rate_limited"):
+                return "rate_limited"
+            return "unavailable" if result.get("unavailable") else "no_match"
+
+        reputation = {
+            "google_safe_browsing": feed_status(gsb_result, gsb_flagged),
+            "urlhaus": feed_status(urlhaus_result, urlhaus_flagged),
+            "openphish": "unavailable" if local_match is None else ("matched" if local_match else "no_match"),
+        }
+        reputation["phishing_database"] = (
+            "disabled" if not db_enabled else "unavailable" if db_match is None
+            else "matched" if db_match else "no_match"
+        )
+        if db_match:
+            reasons.insert(0, "Exact URL match in the Phishing.Database active snapshot")
+        failures = [k for k,v in reputation.items() if v in ("unavailable", "rate_limited")]
+        if failures:
+            reasons.append("Reputation checks incomplete: " + ", ".join(failures))
+        reputation_checked = any(state in ("matched", "no_match") for state in reputation.values())
+        if not reputation_checked:
+            reasons.append("No reputation check completed. URL rules received the threat weight.")
+        if openphish_flagged:
+            reasons.insert(0, "Exact URL match in the current OpenPhish snapshot")
+        confirmed_threat = gsb_flagged or urlhaus_flagged or openphish_flagged or db_match is True
 
         # --- URL shortener note ---
         if was_shortened:
@@ -463,17 +452,34 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
         security_evidence = min(20, security_evidence + age_delta)
 
         # --- Page content inspection (opt-in) ---
+        inspection = "disabled"
         content_score = 0
+        corroborated_page = False
         content_reasons: list[str] = []
-        if url_request.fetch_content and not trusted_domain:
-            content_score, content_reasons = await loop.run_in_executor(
-                _io_executor,
-                _inspect_page_content,
-                analysis_url,
-                str(ml_result.get("registered_domain", "")),
+        if local:
+            inspection = "skipped_local"
+        if url_request.fetch_content and not local:
+            content_score, content_reasons = page
+            inspection = "failed" if content_score is None else "completed"
+            content_score = content_score or 0
+            # A browser hint alone cannot promote a warning to a block.
+            corroborated_page = bool(
+                inspection == "completed" and page_flags.get("sensitive_transfer")
+                and page_flags.get("title_mismatch") and features.get("brand_impersonation")
+                and not trusted_domain_override and ml_probability >= 100 * DECISION_THRESHOLDS["ml_high"]
             )
+            if url_request.rendered_sensitive:
+                content_score = max(content_score, 2)
+                content_reasons.append("The rendered page requests sensitive information")
+                if url_request.rendered_unsafe_action:
+                    content_score = max(content_score, 6)
+                    content_reasons.append("A rendered sensitive form submits across sites or over HTTP")
             reasons.extend(content_reasons)
             security_evidence = min(20, security_evidence + content_score)
+
+        if local and url_request.fetch_content and url_request.rendered_sensitive and url_request.rendered_unsafe_action:
+            content_score = 6
+            reasons.append("A rendered sensitive form submits across sites or over HTTP")
 
         # Append ML reason when MALICIOUS and not overridden by trusted-domain.
         ml_reason = (
@@ -500,41 +506,175 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
         # De-duplicate reasons (preserve order).
         reasons = list(dict.fromkeys(str(r) for r in reasons))
 
-        # Final hybrid decision (enforces score band consistency).
-        final_decision = _build_final_decision(
-            rule_result,
-            {**ml_result, "security_evidence_score": security_evidence, "structural_danger": structural_danger},
-        )
-        final_status = _normalize_status(final_decision.get("status", "UNKNOWN"))
-        final_risk = _clamp_score(final_decision.get("risk_score", 0))
-        if confirmed_threat:
-            final_status = "MALICIOUS"
-            final_risk = max(final_risk, 92)
-        final_safety = _safety_score(final_risk)
-        decision_source = str(final_decision.get("decision_source", "Hybrid Analysis"))
-
         confidence_info = compute_confidence_assessment(
             ml_prob_percent=ml_probability,
             security_evidence=security_evidence,
             trusted_domain_override=bool(trusted_domain and trusted_domain_override and not confirmed_threat),
             confirmed_threat=confirmed_threat,
+            threshold=MALICIOUS_THRESHOLD,
         )
 
-        if (
-            url_request.allow_inconclusive
-            and confidence_info["uncertain_prediction"]
-            and not confirmed_threat
-            and not (trusted_domain and trusted_domain_override)
-            and final_status != "MALICIOUS"
-        ):
-            final_status = "INCONCLUSIVE"
+        uncertain = (url_request.allow_inconclusive and confidence_info["uncertain_prediction"]
+                     and not (trusted_domain and trusted_domain_override))
+        target = urlsplit(analysis_url)
+        low_risk = (
+            target.scheme == "https" and target.port in (None, 443)
+            and target.username is None and not was_shortened and not structural_danger
+            and security_evidence == 0
+            and ml_probability < 100 * min(MALICIOUS_THRESHOLD, DECISION_THRESHOLDS["uncertain_prob_low"])
+        )
+        trusted_host = (
+            trusted_domain_override and trusted_registered_domain
+            and target.hostname in (trusted_registered_domain, "www." + trusted_registered_domain)
+            and target.scheme == "https" and target.port in (None, 443)
+            and target.username is None and not was_shortened and not structural_danger
+        )
+        direct_trusted = (
+            low_risk and trusted_host
+            and not target.query and not target.fragment
+        )
+        unresolved = (_is_shortener_url(analysis_url) and not any(
+            not _is_shortener_url(hop) for hop in page_chain
+        ))
+        if unresolved:
+            reasons.append("Could not verify the destination of this shortened link")
+        # With no reputation result, require independent support for a low-risk
+        # URL. A trusted name alone cannot clear a high model score or a failed fetch.
+        # Only direct, inspected first-party routes can outweigh a high ML score.
+        familiar_path = (
+            trusted_host and inspection == "completed" and not age_delta
+            and content_score == 0 and security_evidence <= 2
+            and len(page_chain) <= 1 and not target.fragment
+            and (
+                (trusted_registered_domain == "chatgpt.com" and not target.query
+                 and re.fullmatch(r"/c/[a-f0-9-]{36}/?", target.path))
+                or (trusted_registered_domain == "linkedin.com" and not target.query
+                    and target.path in ("/feed/", "/feed/foryou/"))
+                or (trusted_registered_domain == "youtube.com" and target.path == "/watch")
+                or (trusted_registered_domain == "google.com" and target.path == "/search")
+            )
+            and not re.search(r"(?i)(?:https?[:%]|//|%2f%2f|redirect|returnurl|next=)", target.query)
+        )
+        # A browser observation supplements independent evidence. Preserve the
+        # server failure and never use this hint to clear a warning or a block.
+        browser_state = url_request.rendered_page_state
+        if browser_state not in {"loading", "unsupported", "challenge", "empty", "embedded",
+                                  "completed", "disabled", "unavailable", "unspecified"}:
+            browser_state = "unavailable"
+        browser_support = bool(
+            browser_state in {"completed", "unspecified"} and
+            inspection == "failed" and url_request.rendered_page_checked
+            and page_flags.get("failure") in {
+                "http_401", "http_403", "http_429", "http_503", "http_999", "timeout", "empty_html"
+            }
+            and not url_request.rendered_sensitive and not url_request.rendered_unsafe_action
+            and not unresolved and not was_shortened and len(page_chain) <= 1
+            and reputation_checked and not confirmed_threat and not age_delta
+            and not target.query and not target.fragment
+            and ml_result.get("status") == "SAFE"
+            and (
+                (low_risk and domain_age is not None)
+                or (trusted_host and security_evidence == 0 and (
+                    (trusted_registered_domain == "claude.ai" and
+                     re.fullmatch(r"/(?:new|chat/[0-9a-f-]{36})/?", target.path))
+                    or (trusted_registered_domain == "linkedin.com" and
+                        re.fullmatch(r"/(?:in/[a-zA-Z0-9_-]+|feed(?:/foryou)?)/?", target.path))
+                    or (trusted_registered_domain == "chatgpt.com" and
+                        re.fullmatch(r"/c/[0-9a-f-]{36}/?", target.path))
+                ))
+            )
+        )
+        if inspection == "failed" and not browser_support:
+            if url_request.rendered_sensitive or url_request.rendered_unsafe_action:
+                gap = "sensitive form evidence"
+            elif not url_request.rendered_page_checked or browser_state not in {"completed", "unspecified"}:
+                gap = "browser inspection " + browser_state
+            elif not reputation_checked:
+                gap = "no completed reputation check"
+            else:
+                gap = "fetch failure or URL evidence outside trusted fallback conditions"
+            reasons.append("Browser fallback unavailable: " + gap)
+        if browser_support:
+            reasons.append("Browser page checks supplemented a failed server inspection.")
+        supported_visit = (
+            (low_risk and inspection == "completed")
+            or familiar_path
+            or (direct_trusted and inspection == "disabled")
+        )
+        incomplete = (
+            unresolved
+            or (inspection == "failed" and not browser_support
+                and not (direct_trusted and reputation_checked
+                         and page_flags.get("failure") != "certificate_verification"))
+            or (not reputation_checked and not supported_visit)
+        )
+        registered_domain = ml_result.get("registered_domain") or ""
+        # Compare numeric and character responses without changing the ensemble.
+        parts = ml_result.get("component_probabilities") or {}
+        disagreement = (
+            min(parts.get("forest", 0), parts.get("xgboost", 0)) >= 85
+            and parts.get("text2", 100) < 10 and parts.get("text0", 100) < 30
+        )
+        if disagreement:
+            reasons.append("Tree models indicated high risk but host and full URL text models disagreed.")
+        # A completed direct HTTPS fetch already verified the certificate.
+        tls = (domain_intel or {}).get("tls") or {}
+        established = domain_age is not None and domain_age >= 365
+        simple_route = (
+            not target.query and not target.fragment and target.username is None
+            and target.scheme == "https" and target.port in (None, 443)
+            and re.fullmatch(r"/[a-zA-Z0-9_/-]{1,180}", target.path)
+            and not re.search(r"login|sign.?in|account|password|payment|verify|redirect|captcha|oauth|wallet|download|checkout|reset", target.path, re.I)
+        )
+        supported_page = (
+            inspection == "completed" and not content_score and not was_shortened
+            and len(page_chain) <= 1 and not page_flags.get("has_form")
+            and not page_flags.get("has_hidden_frame") and not structural_danger
+            and reputation_checked and domain_age is not None and domain_age >= 90
+            and not features.get("brand_impersonation") and not is_hosting_domain(target.hostname or "")
+            and target.hostname in (registered_domain, "www." + registered_domain)
+            and tls.get("available") is not False
+            and (is_informational_path(target) or (
+                established and disagreement and simple_route
+                and security_evidence == 0 and not features.get("suspicious_domain_structure")
+                and page_flags.get("article_content") and not page_flags.get("embedded")
+            ))
+        )
+        decision = _build_final_decision(
+            rule_result, ml_result, content_score=content_score, age_delta=age_delta,
+            confirmed=confirmed_threat, reputation_checked=reputation_checked,
+            html_unavailable=inspection == "failed" and not browser_support and not content_score,
+            uncertain=uncertain, incomplete=incomplete,
+            corroborated_page=corroborated_page, supported_page=supported_page,
+        )
+        final_status = decision["status"]
+        if trusted_domain_override and final_status == "SAFE" and ml_probability >= 100 * MALICIOUS_THRESHOLD:
+            reasons.append("The URL model flagged this address, but the trusted-domain check determined the final verdict.")
+        # Confidence in the final decision is distinct from ML probability.
+        if confirmed_threat or corroborated_page:
+            decision_confidence = "HIGH"
+        elif final_status == "INCONCLUSIVE":
+            decision_confidence = "LOW"
+        elif (incomplete or disagreement or inspection == "failed" or uncertain or failures or not reputation_checked
+              or (trusted_domain_override and ml_probability >= 100 * MALICIOUS_THRESHOLD)
+              or (content_score >= 5 and ml_prediction == "SAFE")):
+            decision_confidence = "MEDIUM"
+        else:
+            decision_confidence = confidence_info["confidence_level"]
+        final_risk = decision["risk_score"]
+        final_safety = decision["safety_score"]
+        decision_source = decision["decision_source"]
+        if decision_source in ("Low combined evidence on an inspected informational page",
+                               "URL warning retained despite low combined score"):
+            reasons.append(decision_source)
+        if final_status == "INCONCLUSIVE" and uncertain:
             reasons.insert(
                 0,
                 "Model prediction falls in the uncertain band without strong deterministic indicators; marked INCONCLUSIVE rather than assuming safety.",
             )
 
         explanation = None
-        if url_request.include_explanation:
+        if url_request.include_explanation and RF_MODEL is not None and not local:
             explanation = compute_feature_explanation(
                 model=RF_MODEL,
                 feature_names=FEATURE_NAMES,
@@ -562,15 +702,36 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
         # Final de-duplicate pass.
         reasons = list(dict.fromkeys(str(r) for r in reasons))
 
+        elapsed_ms = round((time.monotonic() - t0) * 1000)
+        logger.info("analysis status=%s risk=%s elapsed_ms=%d", final_status, final_risk, elapsed_ms)
         sanitized_url = sanitize_url_for_storage(rule_result.get("url", submitted_url))
+        inspection_info = {
+            "component_probabilities": ml_result.get("component_probabilities", {}),
+            "risk_components": decision["risk_components"],
+            "risk_weights_pct": decision["risk_weights_pct"],
+            "weighted_evidence": decision["weighted_evidence"],
+            "decision_confidence": decision_confidence,
+            "content_inspection_status": inspection,
+            "content_inspection_failure": page_flags.get("failure"),
+            "browser_inspection_used": browser_support,
+            "browser_inspection_state": browser_state,
+            "model_disagreement": disagreement,
+            "content_inspection_active": url_request.fetch_content and not local,
+            "content_inspection_score": content_score if inspection == "completed" or content_score else None,
+            "threat_check_status": reputation,
+            "phishing_database_flagged": db_match is True,
+            "redirect_hops": max(0, len(chain) - 1) + max(0, len(page_chain) - 1),
+        }
         report_metadata = {
+            **inspection_info,
             "ml_phishing_probability": ml_probability,
             "security_evidence_score": security_evidence,
             "trusted_domain": trusted_domain,
             "gsb_flagged": gsb_flagged,
             "urlhaus_flagged": urlhaus_flagged,
+            "openphish_flagged": openphish_flagged,
             "domain_age_days": domain_age,
-            "confidence_level": confidence_info["confidence_level"],
+            "confidence_level": decision_confidence,
             "domain_intelligence": domain_intel,
             "explanation": explanation,
         }
@@ -601,9 +762,9 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
             "risk_score": final_risk,
             "safety_score": final_safety,
             "prediction_code": 1 if final_status == "MALICIOUS" else 0,
-            "model_confidence": confidence_info["model_confidence"],
-            "confidence_level": confidence_info["confidence_level"],
-            "uncertain_prediction": confidence_info["uncertain_prediction"],
+            "model_confidence": confidence_info["model_confidence"] if FEATURE_NAMES else None,
+            "confidence_level": decision_confidence,
+            "uncertain_prediction": final_status == "INCONCLUSIVE",
             # Rule-based aliases (legacy compatibility)
             "rule_risk_score": rule_risk_score,
             "rule_safety_score": _safety_score(rule_risk_score),
@@ -623,31 +784,34 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
             # Security evidence
             "security_score": security_evidence,
             "security_evidence_score": security_evidence,
-            "content_inspection_score": content_score,
-            "content_inspection_active": url_request.fetch_content,
+            **inspection_info,
             # Trusted-domain fields
             "trusted_domain": trusted_domain,
             "trusted_domain_name": trusted_domain_name,
-            "trusted_domain_override": trusted_domain_override,
+            "trusted_domain_override": trusted_domain_override and final_status == "SAFE",
             "trusted_registered_domain": trusted_registered_domain,
             "structural_danger": structural_danger,
             # Metadata
             "analysis_engine": (
                 "Rule-Based + Machine Learning + Trusted-Domain Safeguard"
                 + (" + Google Safe Browsing" if gsb_flagged else "")
+                + (" + OpenPhish" if openphish_flagged else "")
+                + (" + Phishing.Database" if db_match else "")
                 + (" + URLhaus Feed" if urlhaus_flagged else "")
                 + (" + Domain Age" if domain_age is not None else "")
                 + (" + URL Unshortening" if was_shortened else "")
-                + (" + Page Content Inspection" if url_request.fetch_content else "")
+                + (" + Page Content Inspection" if inspection == "completed" else "")
+                + (" + Rendered Form Signals" if url_request.fetch_content and url_request.rendered_sensitive else "")
                 + (" + Explainable AI" if explanation else "")
             ),
             "final_decision_source": decision_source,
-            "model_version": ml_result.get("model_version", "V7.4"),
+            "model_version": ml_result.get("model_version", "unavailable"),
             "model_type": ml_result.get("model_type", "RandomForestClassifier"),
             "feature_count": ml_result.get("feature_count", len(features)),
             # Threat & domain intelligence enrichment
             "gsb_flagged": gsb_flagged,
             "urlhaus_flagged": urlhaus_flagged,
+            "openphish_flagged": openphish_flagged,
             "urlhaus_details": urlhaus_result,
             "domain_age_days": domain_age,
             "domain_intelligence": domain_intel,
@@ -675,7 +839,7 @@ async def analyze_url_endpoint(request: Request, url_request: URLRequest):
 @limiter.limit("60/minute")
 def scan_url(request: Request, url_request: URLRequest):
     """
-    Scan a URL using the V7.4 predictor and save the result.
+    Scan a URL using the active predictor and save the result.
 
     This endpoint calls predict_url() directly (not analyze_url_endpoint) to
     avoid the double save_scan() that would occur if the full analyze endpoint
@@ -700,13 +864,14 @@ def scan_url(request: Request, url_request: URLRequest):
         if not isinstance(reasons_list, list):
             reasons_list = []
 
-        save_scan(
-            url=ml_result.get("url", url),
-            risk_score=final_risk,
-            safety_score=final_safety,
-            status=final_status,
-            reasons=" | ".join(str(r) for r in reasons_list),
-        )
+        if url_request.save_to_history:
+            save_scan(
+                url=ml_result.get("url", url),
+                risk_score=final_risk,
+                safety_score=final_safety,
+                status=final_status,
+                reasons=" | ".join(str(r) for r in reasons_list),
+            )
 
         return {**ml_result, "scan_endpoint": "/api/scan", "scan_completed": True}
 
@@ -747,14 +912,13 @@ def explain_url(url_request: URLRequest):
             prob_percent=prob,
             background_sample=BACKGROUND_SAMPLE,
         )
-        dom_intel = (
-            fetch_domain_intelligence_async(url) if url_request.include_domain_intel else None
-        )
+        dom_intel = asyncio.run(fetch_domain_intelligence_async(url)) if url_request.include_domain_intel and not _loopback(url) else None
         return {
             "url": url,
             "status": ml_result.get("status"),
             "risk_score": ml_result.get("risk_score"),
             "ml_phishing_probability": prob,
+            "component_probabilities": ml_result.get("component_probabilities", {}),
             "explanation": explanation,
             "domain_intelligence": dom_intel,
         }

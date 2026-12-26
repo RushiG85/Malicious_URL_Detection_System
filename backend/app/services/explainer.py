@@ -2,7 +2,7 @@
 """
 On-Demand Explainable AI & Confidence Assessment Module.
 
-Provides per-feature attributions for the V7.4 RandomForestClassifier:
+Provides per-feature attributions for the V1.0 RandomForestClassifier:
 - Uses shap.TreeExplainer when `shap` is installed.
 - Falls back to deterministic signed tree-importance attribution using the
   model's learned feature importances and benign-vs-suspicious feature direction.
@@ -77,30 +77,29 @@ def compute_confidence_assessment(
     security_evidence: int,
     trusted_domain_override: bool,
     confirmed_threat: bool,
+    threshold: float = 0.40,
 ) -> Dict[str, Any]:
     """Evaluate prediction confidence and flag borderline / uncertain outputs."""
     prob = max(0.0, min(1.0, float(ml_prob_percent) / 100.0))
-    distance = abs(prob - 0.5) * 2.0  # 0.0 at 50%, 1.0 at 0% or 100%
+    # Normalized margin from the model's own binary decision boundary.
+    scale = threshold if prob < threshold else 1 - threshold
+    distance = abs(prob - threshold) / scale if scale > 0 else 0.0
 
     if confirmed_threat or trusted_domain_override:
-        confidence_score = 95.0
         confidence_level = "HIGH"
         uncertain = False
     elif 0.35 <= prob <= 0.65 and security_evidence < 5:
-        confidence_score = round(max(15.0, distance * 100.0), 1)
         confidence_level = "LOW (INCONCLUSIVE BAND)"
         uncertain = True
     elif distance >= 0.60 or security_evidence >= 8:
-        confidence_score = round(max(75.0, distance * 100.0), 1)
         confidence_level = "HIGH"
         uncertain = False
     else:
-        confidence_score = round(max(45.0, distance * 100.0), 1)
         confidence_level = "MEDIUM"
         uncertain = False
 
     return {
-        "model_confidence": confidence_score,
+        "model_confidence": round(distance * 100.0, 1),
         "confidence_level": confidence_level,
         "uncertain_prediction": uncertain,
     }
@@ -121,6 +120,21 @@ def _detect_model_type(model: Any) -> str:
     return "unknown"
 
 
+def forest_path_contributions(model, row):
+    """Average parent-to-child changes in positive probability along visited paths."""
+    baseline = 0.0
+    impact = np.zeros(row.shape[1], dtype=float)
+    for estimator in model.estimators_:
+        tree = estimator.tree_
+        nodes = estimator.decision_path(row).indices
+        counts = tree.value[nodes, 0, :]
+        probabilities = counts[:, 1] / counts.sum(axis=1)
+        baseline += probabilities[0]
+        np.add.at(impact, tree.feature[nodes[:-1]], np.diff(probabilities))
+    size = len(model.estimators_)
+    return baseline / size, impact / size
+
+
 def compute_feature_explanation(
     model: Any,
     feature_names: List[str],
@@ -136,6 +150,10 @@ def compute_feature_explanation(
       2. shap.TreeExplainer            (accurate for RF, GBM)
       3. RF signed-importance fallback (zero extra deps)
     """
+    if model is None:
+        return {"method": "unavailable", "model_type": "unavailable", "base_value": None,
+                "prediction_probability": None, "top_risk_increasing": [], "top_risk_decreasing": [],
+                "limitations": ["Numeric model attribution is unavailable."]}
     vector = [float(feature_values.get(name, 0.0) or 0.0) for name in feature_names]
     x_arr = np.asarray([vector], dtype=np.float32)
     prob = max(0.0, min(1.0, float(prob_percent) / 100.0))
@@ -194,6 +212,12 @@ def compute_feature_explanation(
             pass  # fall through to RF fallback
 
     # ------------------------------------------------------------------
+    if (method == "random_forest_importance_attribution"
+            and hasattr(model, "estimators_") and len(getattr(model, "classes_", ())) == 2
+            and hasattr(model.estimators_[0], "tree_")):
+        base_value, shap_vals = forest_path_contributions(model, x_arr)
+        method = "random_forest_path_contributions"
+
     # Branch 3: RF signed-importance fallback (zero extra deps)
     # ------------------------------------------------------------------
     if method == "random_forest_importance_attribution":
@@ -254,5 +278,5 @@ def compute_feature_explanation(
         "prediction_probability": round(prob, 4),
         "top_risk_increasing": top_risk_increasing,
         "top_risk_decreasing": top_risk_decreasing,
-        "limitations": LIMITATIONS,
+        "limitations": [*LIMITATIONS, "Attribution covers one numeric model only. Other models, calibration and policy are excluded."],
     }

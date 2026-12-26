@@ -1,6 +1,6 @@
 // =========================================================
 // Malicious URL Detector - Popup JavaScript
-// V7.4 Compatible
+// V1.0 Compatible
 // =========================================================
 
 // DOM ELEMENTS
@@ -49,6 +49,9 @@ function setServerStatus(state) {
     if (state === "online") {
         serverStatusEl.classList.add("server-status--online");
         serverStatusTextEl.textContent = "✓ Online";
+    } else if (state === "degraded") {
+        serverStatusEl.classList.add("server-status--offline");
+        serverStatusTextEl.textContent = "API online / model unavailable";
     } else if (state === "offline") {
         serverStatusEl.classList.add("server-status--offline");
         serverStatusTextEl.textContent = "✗ Offline";
@@ -81,7 +84,9 @@ async function probeServerStatus() {
                 signal: AbortSignal.timeout(2000)
             });
             if (resp.ok) {
-                setServerStatus("online");
+                const health = await resp.json();
+                setServerStatus(health.status === "healthy" && health.model?.version &&
+                    health.model.version !== "unavailable" ? "online" : "degraded");
                 return;
             }
         } catch { /* next */ }
@@ -89,14 +94,6 @@ async function probeServerStatus() {
     setServerStatus("offline");
 }
 
-// V7.4 FINAL RISK RANGES
-const RISK_RANGES = {
-    SAFE: { min: 0, max: 49 },
-    SUSPICIOUS: { min: 50, max: 84 },
-    MALICIOUS: { min: 85, max: 100 }
-};
-
-// NORMALIZE URL
 function normalizeURL(url) {
     if (!url) {
         return "";
@@ -106,33 +103,6 @@ function normalizeURL(url) {
 }
 
 // NORMALIZE REASON
-function normalizeReason(reason) {
-    return String(reason || "")
-        .trim()
-        .replace(/[.!?]+$/g, "")
-        .replace(/\s+/g, " ")
-        .toLowerCase();
-}
-
-// ADD UNIQUE REASON
-function addUniqueReason(reasons, seen, reason) {
-    const text = String(reason || "").trim();
-
-    if (!text) {
-        return;
-    }
-
-    const key = normalizeReason(text);
-
-    if (!key || seen.has(key)) {
-        return;
-    }
-
-    seen.add(key);
-    reasons.push(text);
-}
-
-// SUPPORTED URL CHECK
 function isSupportedURL(url) {
     if (!url) {
         return false;
@@ -314,10 +284,7 @@ async function loadExistingResult() {
             console.log("[POPUP] Using exact tab result:", storedResult);
             displayResult(storedResult);
 
-            if (connectionStatus) {
-                connectionStatus.textContent = "● Analysis Complete";
-                connectionStatus.style.color = "#16a34a";
-            }
+
 
             return;
         }
@@ -347,10 +314,7 @@ async function loadExistingResult() {
         if (freshResult) {
             displayResult(freshResult);
 
-            if (connectionStatus) {
-                connectionStatus.textContent = "● Analysis Complete";
-                connectionStatus.style.color = "#16a34a";
-            }
+
 
             return;
         }
@@ -361,10 +325,7 @@ async function loadExistingResult() {
         if (fallbackResult) {
             displayResult(fallbackResult);
 
-            if (connectionStatus) {
-                connectionStatus.textContent = "● Analysis Complete";
-                connectionStatus.style.color = "#16a34a";
-            }
+
         }
     } catch (error) {
         console.error("[POPUP] Automatic analysis failed:", error);
@@ -388,59 +349,17 @@ function sleep(milliseconds) {
 }
 
 // CLAMP VALUE
-function clamp(value, minimum, maximum) {
-    return Math.max(minimum, Math.min(maximum, value));
-}
-
-// UPDATE RISK SCORE BAR
-function updateRiskScoreBar(score) {
-    let value = Number(score);
-
-    if (!Number.isFinite(value)) {
-        value = 0;
-    }
-
-    value = Math.round(clamp(value, 0, 100));
-
-    // Update risk number.
-    if (riskScore) {
-        riskScore.textContent = value;
-    }
-
-    // Update the risk progress bar.
-    if (riskProgressBar) {
-        riskProgressBar.style.width = `${value}%`;
-    }
-
-    // Keep the marker visible at both ends of the bar.
+function updateRiskScoreBar(value) {
+    if (riskScore) riskScore.textContent = value ?? "--";
+    if (riskProgressBar) riskProgressBar.style.width = (value ?? 0) + "%";
     if (riskMarker) {
-        const markerPosition = 7 + (value * 86 / 100);
-
-        riskMarker.style.left = `${markerPosition}%`;
-        riskMarker.style.display = "block";
+        riskMarker.style.display = value === null ? "none" : "block";
+        riskMarker.style.left = (value ?? 0) + "%";
     }
-
-    // Display the V7.4 risk ranges.
-    if (riskRangeDescription) {
-        riskRangeDescription.textContent =
-            "Safe: 0–49 • Suspicious: 50–84 • Malicious: 85–100";
-    }
-}
-// GET REGISTERED / TRUSTED DOMAIN
-function getTrustedDomainName(data) {
-    if (!data) {
-        return "";
-    }
-
-    return String(
-        data.trusted_registered_domain ||
-        data.registered_domain ||
-        data.trusted_domain_name ||
-        ""
-    ).trim();
+    if (riskRangeDescription) riskRangeDescription.textContent =
+        value === null ? "Final risk score unavailable" : "Final risk score from the scan, out of 100.";
 }
 
-// DISPLAY RESULT
 function displayResult(data) {
     if (!data) {
         showError("No analysis result was returned.");
@@ -456,24 +375,14 @@ function displayResult(data) {
     }
 
     // FINAL RISK SCORE
-    let finalRisk = Number(data.risk_score ?? 0);
-
-    if (!Number.isFinite(finalRisk)) {
-        finalRisk = 0;
-    }
-
-    finalRisk = Math.round(clamp(finalRisk, 0, 100));
-    updateRiskScoreBar(finalRisk);
-
-    // FINAL STATUS
-    const status = String(
-        data.status ||
-        data.risk_level ||
-        "UNKNOWN"
-    ).trim().toUpperCase();
+    const status = scanDisplay.verdict(data);
+    const missingModel = scanDisplay.unavailable(data);
+    if (missingModel) probeServerStatus();
+    updateRiskScoreBar(scanDisplay.score(data.risk_score));
 
     if (statusText) {
         statusText.textContent = status;
+        statusText.title = missingModel ? "Model unavailable" : "Model " + (data.model_version || "unknown");
     }
 
     if (statusContainer) {
@@ -497,7 +406,7 @@ function displayResult(data) {
 
         if (statusDescription) {
             statusDescription.textContent =
-                "This URL appears to be safe.";
+                "The scan found no strong warning signs. Check the address before signing in.";
         }
     }
 
@@ -545,7 +454,7 @@ function displayResult(data) {
 
         if (statusDescription) {
             statusDescription.textContent =
-                "Confidence too low for a definitive verdict. Proceed with caution.";
+                "Safety is uncertain. Verify the sender before signing in or downloading files.";
         }
     }
 
@@ -562,90 +471,16 @@ function displayResult(data) {
     }
 
     // DETECTION REASONS
-    if (reasonsList) {
-        reasonsList.innerHTML = "";
+    if (missingModel && statusDescription) {
+        statusDescription.textContent = "Model unavailable. Verify the site before sharing information.";
     }
-
-    let reasons = [];
-
-    // Read backend reasons.
-    if (Array.isArray(data.reasons)) {
-        reasons = [...data.reasons];
-    } else if (typeof data.reasons === "string") {
-        reasons = data.reasons
-            .split("|")
-            .map(reason => reason.trim())
-            .filter(Boolean);
+    if (connectionStatus) {
+        const uncertain = missingModel || status === "INCONCLUSIVE";
+        connectionStatus.textContent = uncertain ? "Verification needed" : "Analysis complete";
+        connectionStatus.style.color = uncertain ? "#b45309" : "#16a34a";
     }
-
-    // Remove duplicate reasons.
-    const uniqueReasons = [];
-    const seenReasons = new Set();
-
-    reasons.forEach(reason => {
-        addUniqueReason(
-            uniqueReasons,
-            seenReasons,
-            reason
-        );
-    });
-
-    reasons = uniqueReasons;
-
-    // SAFE UI EXPLANATIONS
-    // These explanations do not modify the detection result.
-    if (status === "SAFE") {
-        const trustedDomain = getTrustedDomainName(data);
-
-        // Trusted registered domain.
-        if (trustedDomain) {
-            addUniqueReason(
-                reasons,
-                seenReasons,
-                `Recognized legitimate registered domain: ${trustedDomain}.`
-            );
-        }
-
-        // Security engine result.
-        addUniqueReason(
-            reasons,
-            seenReasons,
-            "V7.4 security engine classified this URL as SAFE."
-        );
-
-        // Security evidence.
-        const securityScore = Number(
-            data.security_score ??
-            data.security_evidence_score ??
-            0
-        );
-
-        if (
-            Number.isFinite(securityScore) &&
-            securityScore <= 0
-        ) {
-            addUniqueReason(
-                reasons,
-                seenReasons,
-                "No security evidence associated with malicious activity was detected."
-            );
-        } else {
-            addUniqueReason(
-                reasons,
-                seenReasons,
-                "No strong malicious URL indicators were detected by the security analysis."
-            );
-        }
-    }
-
-    // FALLBACK REASON
-    if (reasons.length === 0) {
-        addUniqueReason(
-            reasons,
-            seenReasons,
-            "No major suspicious URL characteristics detected."
-        );
-    }
+    if (reasonsList) reasonsList.replaceChildren();
+    const reasons = scanDisplay.reasons(data);
 
     // RENDER REASONS
     if (reasonsList) {
@@ -676,19 +511,7 @@ function displayResult(data) {
         fullPanel.classList.add("hidden");
         fullPanel.innerHTML = "";
     }
-    console.log("========================================");
-    console.log("[POPUP - V7.4 BACKGROUND RESULT]");
-    console.log("URL:", data.url);
-    console.log("FINAL STATUS:", data.status);
-    console.log("FINAL RISK:", data.risk_score);
-    console.log("FINAL SAFETY:", data.safety_score);
-    console.log("SECURITY SCORE:", data.security_score);
-    console.log(
-        "TRUSTED DOMAIN:",
-        getTrustedDomainName(data)
-    );
-    console.log("MODEL VERSION:", data.model_version);
-    console.log("========================================");
+
 }
 
 // Raw ML analysis display has been removed from the popup.
@@ -776,10 +599,7 @@ async function analyzeCurrentURL() {
 
         displayResult(response.result);
 
-        if (connectionStatus) {
-            connectionStatus.textContent = "● Analysis Complete";
-            connectionStatus.style.color = "#16a34a";
-        }
+
     } catch (error) {
         console.error("[POPUP] Analysis failed:", error);
 
@@ -804,7 +624,7 @@ async function analyzeCurrentURL() {
 
 // INITIALIZE POPUP
 document.addEventListener("DOMContentLoaded", async () => {
-    console.log("[POPUP] Initializing V7.4 URL SHIELD");
+    console.log("[POPUP] Initializing V1.0 URL SHIELD");
 
     // Probe server status immediately (non-blocking)
     probeServerStatus();

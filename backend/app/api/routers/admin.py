@@ -7,7 +7,6 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.app.services.predictor import (
-    TRUSTED_REGISTERED_DOMAINS,
     _TRUSTED_DOMAINS_FILE,
     reload_trusted_domains,
 )
@@ -43,14 +42,13 @@ def add_trusted_domain(payload: AddTrustedDomainRequest):
         raise HTTPException(status_code=400, detail="Invalid domain format.")
 
     try:
-        TRUSTED_REGISTERED_DOMAINS.add(domain)
         with open(_TRUSTED_DOMAINS_FILE, "a", encoding="utf-8") as fh:
             fh.write(f"\n{domain}\n")
 
         return {
             "message": f"Domain '{domain}' added to trusted list.",
             "domain": domain,
-            "total_trusted_domains": len(TRUSTED_REGISTERED_DOMAINS),
+            "total_trusted_domains": reload_trusted_domains(),
         }
     except Exception as exc:
         raise HTTPException(

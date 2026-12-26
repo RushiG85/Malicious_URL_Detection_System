@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import ipaddress
 import logging
 import os
@@ -11,9 +10,10 @@ from pathlib import Path
 from typing import Any, Dict, List
 from urllib.parse import urlparse, urlsplit
 
-import joblib
+from .model_registry import load_active
+from .model_service import probability
 
-from backend.app.config import settings
+from .risk_engine import BANDS, _build_final_decision
 
 _predictor_logger = logging.getLogger("url_detection.predictor")
 
@@ -35,24 +35,11 @@ BASE_DIR = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "../../..")
 )
 
-MODEL_PATH = os.path.join(BASE_DIR, "ml", "saved_models", "url_model_v7_4.pkl")
-
-
-# ============================================================
-# MODEL LOADING
-# ============================================================
-
-if not os.path.exists(MODEL_PATH):
-    raise FileNotFoundError(f"V7.4 model file not found:\n{MODEL_PATH}")
-
-# Compute SHA-256 fingerprint for integrity auditing, then load the model.
-with open(MODEL_PATH, "rb") as _f:
-    MODEL_SHA256: str = hashlib.sha256(_f.read()).hexdigest()
-
-with open(MODEL_PATH, "rb") as f:
-    MODEL_PACKAGE = joblib.load(f)
-
-_predictor_logger.info("Loaded model %s  sha256=%s", MODEL_PATH, MODEL_SHA256)
+MODEL_PATH, MODEL_SHA256, MODEL_PACKAGE = load_active(Path(BASE_DIR) / "ml" / "saved_models")
+MODEL_VERSION = MODEL_PACKAGE.get("model_version", "unavailable")
+MODEL_TYPE = MODEL_PACKAGE.get("model_type", "RandomForestClassifier")
+HAS_ENSEMBLE = bool(MODEL_PACKAGE.get("estimators"))
+_PSL = tldextract.TLDExtract(suffix_list_urls=()) if tldextract else None
 
 # WARN-003 fix: emit a clear warning when the model was serialised with a
 # different sklearn version than what is currently installed, so that ops
@@ -63,7 +50,7 @@ try:
     if _model_sklearn_ver and _model_sklearn_ver != _sklearn.__version__:
         import warnings as _warnings
         _warnings.warn(
-            f"Model V7.4 was trained with scikit-learn {_model_sklearn_ver} but "
+            f"Model V1.0 was trained with scikit-learn {_model_sklearn_ver} but "
             f"{_sklearn.__version__} is installed. Retrain the model against the "
             f"current environment to eliminate this risk.",
             UserWarning,
@@ -82,22 +69,11 @@ except Exception:
 # LOAD MODEL COMPONENTS
 # ============================================================
 
-# V7.4 is a Random-Forest-only model.
-# The loader is intentionally tolerant of the exact package key used by
-# the training script while keeping the rest of the backend API stable.
-RF_MODEL = MODEL_PACKAGE.get("model") or MODEL_PACKAGE.get("rf_model")
-
-if RF_MODEL is None:
-    raise KeyError(
-        "V7.4 model package does not contain a trained model under "
-        "'model' or 'rf_model'."
-    )
-
+# Legacy name is used by the explanation routes for numeric tree attribution.
+RF_MODEL = MODEL_PACKAGE.get("rf_model", MODEL_PACKAGE.get("model"))
+if HAS_ENSEMBLE:
+    RF_MODEL = next((v for k, v in MODEL_PACKAGE["estimators"].items() if k in ("forest", "xgboost")), None)
 FEATURE_NAMES = MODEL_PACKAGE.get("feature_names", [])
-
-if not FEATURE_NAMES:
-    raise KeyError("V7.4 model package is missing 'feature_names'.")
-
 FEATURE_COUNT = int(MODEL_PACKAGE.get("feature_count", len(FEATURE_NAMES)))
 
 # Optional background sample saved during training (100 X_train rows).
@@ -111,7 +87,7 @@ BACKGROUND_SAMPLE = MODEL_PACKAGE.get("background_sample", None)
 # require the evidence rules in classify_url().
 DECISION_THRESHOLDS = {
     "ml_binary": float(MODEL_PACKAGE.get("malicious_threshold", 0.50)),
-    "ml_suspicious": 0.50,
+    "ml_suspicious": float(MODEL_PACKAGE.get("malicious_threshold", .50)) if "specialist" in MODEL_PACKAGE else min(.50, float(MODEL_PACKAGE.get("malicious_threshold", .50))),
     "ml_structural": 0.70,
     "ml_high": 0.85,
     "ml_very_high": 0.95,
@@ -119,11 +95,7 @@ DECISION_THRESHOLDS = {
     "security_suspicious": 3,
     "security_moderate": 5,
     "security_malicious": 8,
-    "safe_max_score": 49,
-    "suspicious_min_score": 50,
-    "suspicious_max_score": 84,
-    "malicious_min_score": 85,
-    "malicious_max_score": 100,
+    **BANDS,
     # INCONCLUSIVE: ML probability band where the model is uncertain
     "uncertain_prob_low": 0.35,
     "uncertain_prob_high": 0.65,
@@ -132,8 +104,7 @@ DECISION_THRESHOLDS = {
 # Backwards-compatible name used by existing response fields.
 MALICIOUS_THRESHOLD = DECISION_THRESHOLDS["ml_binary"]
 
-# V7.4 uses only the Random Forest model.
-# No character TF-IDF model or calibrator.
+# The forest is one component of the ensemble.
 
 
 # ============================================================
@@ -242,8 +213,7 @@ def reload_trusted_domains() -> int:
     """
     global TRUSTED_REGISTERED_DOMAINS
     loaded = _load_trusted_domains(_TRUSTED_DOMAINS_FILE)
-    if loaded:
-        TRUSTED_REGISTERED_DOMAINS = loaded
+    TRUSTED_REGISTERED_DOMAINS = frozenset(loaded)
     return len(TRUSTED_REGISTERED_DOMAINS)
 
 
@@ -272,7 +242,7 @@ HOSTING_PLATFORM_SUFFIXES = {
 
 # Loaded from data/trusted_domains.txt at module import time.
 # Falls back to an empty set if the file is missing (warning is logged).
-TRUSTED_REGISTERED_DOMAINS: set = set()
+TRUSTED_REGISTERED_DOMAINS: frozenset[str] = frozenset()
 reload_trusted_domains()
 
 
@@ -316,8 +286,7 @@ def get_registered_domain(hostname: str) -> str:
         try:
             # Empty suffix_list_urls uses tldextract's bundled PSL snapshot and
             # avoids a network download on first use.
-            extractor = tldextract.TLDExtract(suffix_list_urls=())
-            extracted = extractor(hostname)
+            extracted = _PSL(hostname)
             if extracted.domain and extracted.suffix:
                 return f"{extracted.domain}.{extracted.suffix}".lower()
         except Exception:
@@ -423,12 +392,20 @@ def is_trusted_registered_domain(hostname: str) -> bool:
 # STRONG SECURITY INDICATOR
 # ============================================================
 
+def is_informational_path(parsed):
+    """Identify simple article routes without credentials, parameters or downloads."""
+    return bool(
+        parsed.scheme == "https" and not parsed.query and not parsed.fragment
+        and parsed.username is None and parsed.port in (None, 443)
+        and re.fullmatch(r"/(?:docs|documentation|community|education|articles|learn|guides)/[a-z0-9_/-]+", parsed.path, re.I)
+        and not re.search(r"login|sign.?in|account|password|payment|verify|redirect", parsed.path, re.I)
+    )
+
+
 def _is_cross_domain_redirect(url: str) -> bool:
     """Return True when an open-redirect parameter points to a different registered domain.
 
-    Applies only to trusted domains: a legitimate ?continue= or ?redirect= that
-    resolves to an *external* domain is a structural danger even when the host
-    itself is trusted (DEF-001 fix).
+    Check redirect targets even when the first hostname is trusted.
     """
     _REDIRECT_PARAMS = {
         "continue", "redirect", "url", "goto", "return", "returnurl",
@@ -439,25 +416,19 @@ def _is_cross_domain_redirect(url: str) -> bool:
         host_registered = get_registered_domain((parsed.hostname or "").lower())
         if not host_registered:
             return False
-        query_string = (parsed.query or "").lower()
-        for param in _REDIRECT_PARAMS:
-            # Look for param=http(s):// patterns
-            for prefix in (f"{param}=http://", f"{param}=https://", f"{param}=http%3a", f"{param}=https%3a"):
-                if prefix in query_string:
-                    # Extract destination domain
-                    idx = query_string.find(prefix) + len(param) + 1
-                    dest_raw = (parsed.query or "")[idx:]
-                    # URL-decode one level
-                    from urllib.parse import unquote, urlsplit as _us
-                    dest_decoded = unquote(dest_raw.split("&")[0].split(" ")[0])
-                    try:
-                        dest_parsed = _us(dest_decoded)
-                        dest_host = (dest_parsed.hostname or "").lower()
-                        dest_registered = get_registered_domain(dest_host)
-                        if dest_registered and dest_registered != host_registered:
-                            return True
-                    except Exception:
-                        pass
+        from urllib.parse import parse_qsl, unquote
+        for name, value in parse_qsl(parsed.query, keep_blank_values=False):
+            if name.lower() not in _REDIRECT_PARAMS | {"redirect_uri", "return_to", "redirect_url"}:
+                continue
+            destination = unquote(value).strip().replace(chr(92), "/")
+            if destination.startswith("///"):
+                destination = "//" + destination.lstrip("/")
+            try:
+                host = urlsplit(destination).hostname
+            except ValueError:
+                continue
+            if host and get_registered_domain(host) != host_registered:
+                return True
     except Exception:
         pass
     return False
@@ -519,7 +490,7 @@ def has_strong_security_indicator(
 
 
 def _derive_rule_features(url: str, features: Dict[str, Any]) -> Dict[str, Any]:
-    """Add rule-only signals that are not part of the trained 41-feature vector."""
+    """Add rule-only signals outside the trained feature vector."""
     parsed = urlsplit(url)
     hostname = (parsed.hostname or "").lower()
     scheme = parsed.scheme.lower()
@@ -562,6 +533,27 @@ def _find_suspicious_keywords(text: str) -> List[str]:
 # ============================================================
 # SECURITY EVIDENCE
 # ============================================================
+
+def lookalike_brand(hostname):
+    """Conservative exact-token comparison of common Unicode brand lookalikes."""
+    import idna
+    import unicodedata
+    try:
+        name = idna.decode(hostname, uts46=True) if "xn--" in hostname else hostname
+    except (ValueError, idna.IDNAError):
+        return None
+    if name.isascii():
+        return None
+    mapping = str.maketrans("\u0430\u0435\u043e\u0440\u0441\u0445\u0443\u0456\u04cf\u03bf\u03c1\u03b1", "aeopcxyilopa")
+    for token in re.split(r"[.\-]", name):
+        if token.isascii():
+            continue
+        folded = unicodedata.normalize("NFKC", token).casefold().translate(mapping)
+        if folded in {"google", "microsoft", "paypal", "amazon", "apple", "linkedin",
+                      "instagram", "facebook", "netflix", "github", "dropbox"}:
+            return folded
+    return None
+
 
 def calculate_security_evidence(
     url: str,
@@ -683,8 +675,12 @@ def calculate_security_evidence(
         score += 3
         reasons.append("Domain has suspicious structural characteristics")
 
-    # --- Brand impersonation ---
-    if _get_feature_value(features, "brand_impersonation"):
+    # Count a lookalike and a regular brand match only once.
+    lookalike = lookalike_brand(hostname)
+    if lookalike:
+        score += 5
+        reasons.append(f"Unicode hostname resembles {lookalike}")
+    elif _get_feature_value(features, "brand_impersonation"):
         score += 5
         reasons.append("Possible brand impersonation detected")
 
@@ -702,7 +698,12 @@ def calculate_security_evidence(
 
     # --- Path keyword ratio ---
     path_keyword_ratio = _get_feature_value(features, "path_keyword_ratio")
-    if path_keyword_ratio >= 0.30:
+    # A lone word in a documentation
+    # route is weak evidence unless the host or query is also suspicious.
+    informational = is_informational_path(parsed_components)
+    if path_keyword_ratio >= 0.30 and not (
+        informational and len(path_keywords) == 1 and not host_keywords and not query_keywords
+    ):
         score += 2
         reasons.append("URL path contains many suspicious keywords")
 
@@ -754,7 +755,9 @@ def calculate_security_evidence(
         "url=http", "url=https", "goto=http", "goto=https",
         "return=http", "return=https", "returnurl=http", "returnurl=https",
     }
-    _open_redirect_found = any(p in _query_lower for p in _open_redirect_params)
+    _open_redirect_found = _is_cross_domain_redirect(url) or any(
+        p in _query_lower for p in _open_redirect_params
+    )
     if _open_redirect_found:
         score += 4  # FIX-04: was split +2/+4; now flat +4 for all
         reasons.append("URL query string contains an open-redirect parameter")
@@ -859,7 +862,7 @@ def classify_url(
     structural_danger: bool = False,
     hosting_platform: bool = False,
 ) -> str:
-    """Apply the V7.4 hybrid production decision policy.
+    """Apply the V1.0 hybrid production decision policy.
 
     Trusted legitimate domains are checked first. For unknown domains,
     strong structural evidence and brand impersonation are given priority
@@ -980,86 +983,10 @@ def classify_url(
 
 
 # ============================================================
-# RISK SCORE
-# ============================================================
-
-def calculate_risk_score(
-    ml_probability: float,
-    security_score: int,
-    status: str,
-    threat_score: "float | None" = None,
-) -> int:
-    """Calculate a status-consistent risk score.
-
-    Uses the transparent weighted formula:
-        R = w_ml · M  +  w_threat · T  +  w_domain · D
-
-    When threat_score is None (no threat feed match / feed unavailable),
-    the threat weight is redistributed to ml and domain proportionally
-    instead of using T=0 which would deflate the score unfairly.
-
-    Weights come from config.py (env-overridable):
-        w_ml     = RISK_WEIGHT_ML     (default 0.50)
-        w_threat = RISK_WEIGHT_THREAT (default 0.30)
-        w_domain = RISK_WEIGHT_DOMAIN (default 0.20)
-    """
-    ml_probability = _clamp(ml_probability)
-
-    # Base weights from config
-    w_ml     = max(0.0, settings.risk_weight_ml)
-    w_threat = max(0.0, settings.risk_weight_threat)
-    w_domain = max(0.0, settings.risk_weight_domain)
-
-    # M: ML component (0-100)
-    M = ml_probability * 100.0
-
-    # D: Domain indicator risk — convert security_score (0-20) to 0-100 scale
-    D = min(max(float(security_score), 0.0), 20.0) / 20.0 * 100.0
-
-    if threat_score is None:
-        # Renormalize: redistribute threat weight across ml + domain proportionally
-        # so absence of a threat feed hit doesn't artificially lower the score.
-        total_w = (w_ml + w_domain) or 1.0
-        w_ml_n  = w_ml  / total_w
-        w_dom_n = w_domain / total_w
-        weighted = w_ml_n * M + w_dom_n * D
-    else:
-        # T: Threat intelligence component (0-100)
-        T = float(max(0.0, min(100.0, threat_score)))
-        total_w = w_ml + w_threat + w_domain or 1.0
-        w_ml_n  = w_ml    / total_w
-        w_thr_n = w_threat / total_w
-        w_dom_n = w_domain / total_w
-        weighted = w_ml_n * M + w_thr_n * T + w_dom_n * D
-
-    if status == "MALICIOUS":
-        # Keep useful variation within 85-100
-        T_val = float(threat_score) if threat_score is not None else 0.0
-        confidence = max(ml_probability, D / 100.0, T_val / 100.0)
-        risk = DECISION_THRESHOLDS["malicious_min_score"] + 15.0 * confidence
-        return int(round(min(
-            DECISION_THRESHOLDS["malicious_max_score"],
-            max(float(DECISION_THRESHOLDS["malicious_min_score"]), risk),
-        )))
-
-    if status == "INCONCLUSIVE":
-        # Clamp into the uncertain band 40-55
-        risk = max(40.0, min(55.0, weighted))
-        return int(round(risk))
-
-    if status == "SUSPICIOUS":
-        risk = max(float(DECISION_THRESHOLDS["suspicious_min_score"]), min(float(DECISION_THRESHOLDS["suspicious_max_score"]), weighted))
-    else:
-        risk = min(weighted, float(DECISION_THRESHOLDS["safe_max_score"]))
-
-    return int(round(max(0.0, min(100.0, risk))))
-
-
-# ============================================================
 # MAIN PREDICTION FUNCTION
 # ============================================================
 
-def normalize_url_for_analysis(url: str) -> str:
+def _ensure_scheme(url: str) -> str:
     """Add HTTPS to bare hostnames so equivalent URL inputs are parsed consistently."""
     value = url.strip()
     if not value:
@@ -1084,10 +1011,23 @@ def normalize_url_for_analysis(url: str) -> str:
     return "https://" + value
 
 
+def normalize_url_for_analysis(url: str) -> str:
+    value = _ensure_scheme(url)
+    # Analyze Unicode and ASCII representations of internationalized names consistently.
+    parsed_input = urlsplit(value)
+    host = parsed_input.hostname or ""
+    if host and not host.isascii():
+        import idna
+        encoded = idna.encode(host, uts46=True).decode("ascii")
+        authority = parsed_input.netloc.rsplit("@", 1)
+        authority[-1] = encoded + (f":{parsed_input.port}" if parsed_input.port is not None else "")
+        value = parsed_input._replace(netloc="@".join(authority)).geturl()
+
+    return value
+
+
 def predict_url(url: str) -> Dict[str, Any]:
-    """Analyze a URL using V7.4 Random Forest + security evidence +
-    trusted-domain safeguard + V7.4 hybrid decision policy.
-    """
+    """Analyze a URL with the loaded classifier and shared evidence policy."""
     # --- Input validation ---
     if not isinstance(url, str):
         raise TypeError("URL must be a string.")
@@ -1109,14 +1049,27 @@ def predict_url(url: str) -> Dict[str, Any]:
     ]
     X = np.array([feature_vector], dtype=float)
 
-    # --- V7.4 Random Forest ---
-    rf_probabilities = RF_MODEL.predict_proba(X)[0]
-    rf_probability = float(rf_probabilities[1])
-
-    # V7.4 is RF-only. Keep ensemble/calibration variable names for
-    # backward API compatibility, but use the RF probability directly.
-    raw_probability = _clamp(rf_probability)
-    calibrated_probability = raw_probability
+    available = bool(FEATURE_NAMES)
+    rf_probability = char_phishing_probability = char_weight = 0.0
+    rf_weight = 0.0
+    parts = {}
+    if HAS_ENSEMBLE:
+        raw_probability, calibrated_probability, parts = probability(MODEL_PACKAGE, X, url, details=True)
+        rf_probability = parts.get("forest", 0.0)
+        for (key, value), weight in zip(parts.items(), MODEL_PACKAGE["weights"]):
+            if key.startswith("text") or key in ("natural", "wide83"):
+                char_weight += float(weight)
+                char_phishing_probability += value * float(weight)
+            elif key == "forest":
+                rf_weight = float(weight)
+        if char_weight:
+            char_phishing_probability = round(100 * char_phishing_probability / char_weight, 2)
+    elif available:
+        rf_weight = 1.0
+        rf_probability = float(RF_MODEL.predict_proba(X)[0, 1])
+        calibrated_probability = raw_probability = _clamp(rf_probability)
+    else:
+        calibrated_probability = raw_probability = .5
 
     # --- Security evidence ---
     security_score, security_reasons = calculate_security_evidence(url, features)
@@ -1139,7 +1092,7 @@ def predict_url(url: str) -> Dict[str, Any]:
     # --- Hosting platform detection ---
     hosting_platform_content = is_hosting_domain(hostname)
 
-    # --- Final V7.4 hybrid classification ---
+    # Shared hybrid classification
     # hosting_platform is passed into classify_url() so the cap is applied
     # BEFORE ML escalation paths (FIX-01), not as a post-classification override.
     status = classify_url(
@@ -1167,13 +1120,27 @@ def predict_url(url: str) -> Dict[str, Any]:
     ):
         status = "SUSPICIOUS"
 
+    if status == "SAFE" and (_is_cross_domain_redirect(url) or lookalike_brand(hostname)):
+        status = "SUSPICIOUS"
+        trusted_domain_override = False
+        security_reasons.append("External redirect or deceptive hostname requires review")
+
+    if not available:
+        status = "INCONCLUSIVE"
+        trusted_domain_override = False
+        security_reasons.insert(0, "Model unavailable. URL safety cannot be verified.")
+
     # --- Risk / safety scores ---
-    risk_score = calculate_risk_score(calibrated_probability, security_score, status)
-
-    if trusted_domain_override:
-        risk_score = min(risk_score, 20)
-
-    safety_score = max(0, min(100, 100 - risk_score))
+    decision = _build_final_decision({}, {
+        "status": status,
+        "ml_phishing_probability": round(calibrated_probability * 100, 2),
+        "security_evidence_score": security_score,
+        "trusted_domain_override": trusted_domain_override,
+        "structural_danger": structural_danger,
+    })
+    status = decision["status"]
+    risk_score = decision["risk_score"]
+    safety_score = decision["safety_score"]
 
     # --- Reasons ---
     reasons = list(security_reasons)
@@ -1216,7 +1183,6 @@ def predict_url(url: str) -> Dict[str, Any]:
     legitimate_probability = round((1.0 - calibrated_probability) * 100, 2)
     raw_phishing_probability = round(raw_probability * 100, 2)
     rf_phishing_probability = round(rf_probability * 100, 2)
-    char_phishing_probability = 0.0
 
     # --- ML-only binary prediction ---
     if calibrated_probability >= DECISION_THRESHOLDS["ml_binary"]:
@@ -1225,6 +1191,9 @@ def predict_url(url: str) -> Dict[str, Any]:
     else:
         ml_prediction = "LEGITIMATE"
         ml_prediction_code = 0
+
+    if not available:
+        ml_prediction, ml_prediction_code = "INCONCLUSIVE", -1
 
     # --- ML risk score ---
     ml_risk_score = max(0, min(100, int(round(calibrated_probability * 100))))
@@ -1257,6 +1226,8 @@ def predict_url(url: str) -> Dict[str, Any]:
         "prediction_code": ml_prediction_code,
         "risk_level": status,
         "risk_score": risk_score,
+        "risk_components": decision["risk_components"],
+        "weighted_evidence": decision["weighted_evidence"],
         "safety_score": safety_score,
         # ML probabilities
         "ml_probability": phishing_probability,
@@ -1268,6 +1239,7 @@ def predict_url(url: str) -> Dict[str, Any]:
         "raw_phishing_probability": raw_phishing_probability,
         "ensemble_phishing_probability": raw_phishing_probability,
         # Individual model probabilities
+        "component_probabilities": {k: round(v * 100, 2) for k, v in parts.items()},
         "rf_probability": rf_phishing_probability,
         "rf_phishing_probability_percent": rf_phishing_probability,
         "char_probability": char_phishing_probability,
@@ -1286,18 +1258,19 @@ def predict_url(url: str) -> Dict[str, Any]:
         "features": features,
         "ml_features": features,
         # Model information
-        "model_version": "V7.4",
+        "model_version": MODEL_VERSION,
+        "final_decision_source": f"{MODEL_VERSION} Unified Predictor",
         "model_feature_count": len(FEATURE_NAMES),
         "feature_count": len(FEATURE_NAMES),
-        "model_type": "RandomForestClassifier",
+        "model_type": MODEL_TYPE,
         "model": {
-            "name": "URL Detection Model V7.4",
-            "version": "v7.4",
+            "name": f"URL Detection Model {MODEL_VERSION}",
+            "version": MODEL_VERSION.lower(),
             "feature_count": len(FEATURE_NAMES),
-            "rf_weight": 1.0,
-            "char_weight": 0.0,
+            "rf_weight": rf_weight,
+            "char_weight": char_weight,
             "malicious_threshold": MALICIOUS_THRESHOLD,
-            "model_type": "RandomForestClassifier",
+            "model_type": MODEL_TYPE,
         },
         # Trusted domain information
         "hostname": hostname,
@@ -1311,7 +1284,7 @@ def predict_url(url: str) -> Dict[str, Any]:
         # Engine information
         "analysis_engine": (
             "Rule-Based + Machine Learning + "
-            "V7.4 Random Forest + Trusted-Domain Safeguard"
+            f"{MODEL_VERSION} {MODEL_TYPE} + Trusted-Domain Safeguard"
         ),
     }
 
@@ -1359,7 +1332,7 @@ if __name__ == "__main__":
 
     print("=" * 75)
     print("REAL-TIME MALICIOUS & PHISHING URL DETECTION")
-    print("MODEL: V7.4")
+    print("MODEL: V1.0")
     print("=" * 75)
     print(f"Model path  : {MODEL_PATH}")
     print(f"Features    : {len(FEATURE_NAMES)}")

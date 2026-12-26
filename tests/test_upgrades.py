@@ -5,7 +5,7 @@ Automated unit and integration tests for Malicious URL Detection.
 Covers:
 - URL sanitization & SQLite scan history CRUD / filtering / statistics
 - Explainable AI attributions & confidence / inconclusive assessment
-- A4 PDF security report generation
+- Active model metrics
 - Threat intel (URLhaus vetted indicators) & Domain intel fallback behavior
 - Production-mode docs disabling & CORS configuration
 - FastAPI route handlers (scan, explain, history, feedback, metrics, report)
@@ -31,7 +31,6 @@ from backend.app.services.explainer import (
     compute_confidence_assessment,
     compute_feature_explanation,
 )
-from backend.app.services.pdf_report import generate_scan_pdf_report
 from backend.app.services.predictor import FEATURE_NAMES, RF_MODEL, predict_url
 from backend.app.services.threat_intel import check_urlhaus
 
@@ -99,7 +98,7 @@ class TestDatabaseUpgrades(unittest.TestCase):
         self.assertIsNone(db.get_scan_by_id(id1))
 
 
-class TestExplainabilityAndPdf(unittest.TestCase):
+class TestExplainability(unittest.TestCase):
     def test_confidence_inconclusive_band(self) -> None:
         uncertain = compute_confidence_assessment(
             ml_prob_percent=50.0,
@@ -119,7 +118,7 @@ class TestExplainabilityAndPdf(unittest.TestCase):
         self.assertFalse(confident["uncertain_prediction"])
         self.assertEqual(confident["confidence_level"], "HIGH")
 
-    def test_feature_explanation_and_pdf_generation(self) -> None:
+    def test_feature_explanation(self) -> None:
         pred = predict_url("http://192.168.1.10/paypal/login.php")
         exp = compute_feature_explanation(
             model=RF_MODEL,
@@ -131,24 +130,7 @@ class TestExplainabilityAndPdf(unittest.TestCase):
         self.assertIn("top_risk_decreasing", exp)
         self.assertGreater(len(exp["limitations"]), 0)
 
-        pdf_bytes = generate_scan_pdf_report(
-            {
-                "id": 1,
-                "url": "http://192.168.1.10/paypal/login.php",
-                "status": "MALICIOUS",
-                "risk_score": 100,
-                "safety_score": 0,
-                "reasons": pred["reasons"],
-                "metadata": {
-                    "ml_phishing_probability": pred["ml_phishing_probability"],
-                    "security_evidence_score": pred["security_evidence_score"],
-                    "confidence_level": "HIGH",
-                    "explanation": exp,
-                },
-            }
-        )
-        self.assertTrue(pdf_bytes.startswith(b"%PDF-1.4"))
-        self.assertTrue(pdf_bytes.strip().endswith(b"%%EOF"))
+        self.assertEqual(pred["model_version"], "V1.0")
 
 
 class TestThreatAndDomainIntel(unittest.TestCase):
@@ -181,20 +163,18 @@ class TestApiRoutesAndExtension(unittest.TestCase):
         self.assertIn("top_risk_increasing", exp_resp["explanation"])
 
         metrics_resp = routes.get_model_metrics()
-        self.assertEqual(metrics_resp["feature_count"], 41)
+        self.assertEqual(metrics_resp["feature_count"], len(FEATURE_NAMES))
         self.assertIn("metrics", metrics_resp)
+        self.assertEqual(metrics_resp["evaluation_counts"]["train"]["total"], 640000)
+        self.assertTrue(0 < metrics_resp["decision_threshold"] < 1)
+        self.assertIn(metrics_resp["combination"], ("weighted", "stacking"))
 
-    def test_feedback_validation_and_pdf_route(self) -> None:
+    def test_feedback_validation(self) -> None:
         with self.assertRaises(HTTPException) as ctx:
             routes.submit_feedback(
                 routes.FeedbackRequest(url="https://example.com", reported_as="invalid")
             )
         self.assertEqual(ctx.exception.status_code, 400)
-
-        scan_id = db.save_scan("https://example.com", 10, 90, "SAFE", "Clean")
-        pdf_resp = routes.download_scan_pdf_report(scan_id)
-        self.assertEqual(pdf_resp.media_type, "application/pdf")
-        self.assertTrue(pdf_resp.body.startswith(b"%PDF-1.4"))
 
     def test_production_mode_disables_docs(self) -> None:
         orig_env = os.environ.get("APP_ENV")
@@ -289,11 +269,14 @@ class TestApiRoutesAndExtension(unittest.TestCase):
             "getCandidateApiBaseUrls",
             "probeAPIHealth",
             "checkAPIStatus",
-            "loadModelBenchmark",
             "renderAnalyticsCharts",
         ):
             self.assertIn(symbol, dash_js)
-        for elem_id in ("trend-chart", "benchmark-body", "lang-select", "verdict-chart", "top-domains-chart"):
+        self.assertNotIn("model-details", dash_html)
+        self.assertNotIn("loadModelDetails", dash_js)
+        self.assertNotIn("HTML Content Inspected", dash_js)
+        self.assertIn("fetch_content: true", dash_js)
+        for elem_id in ("api-status-description", "history-body", "result-status"):
             self.assertIn(f'id="{elem_id}"', dash_html)
 
 

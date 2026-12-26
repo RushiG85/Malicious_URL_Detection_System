@@ -19,10 +19,9 @@ import asyncio
 import ipaddress
 import logging
 import socket
-import ssl
+from .content_inspector import public_address, verified_tls_context
 import time
 from datetime import datetime, timezone
-from functools import partial
 from typing import Any, Dict, Optional
 from urllib.parse import urlsplit
 
@@ -35,19 +34,8 @@ _RDAP_CACHE_TTL: float = 1800.0  # 30 minutes
 
 
 def _extract_registered_domain(hostname: str) -> str:
-    """Best-effort registered domain extraction using tldextract when available."""
-    try:
-        import tldextract
-
-        ext = tldextract.extract(hostname)
-        if ext.domain and ext.suffix:
-            return f"{ext.domain}.{ext.suffix}".lower()
-    except Exception:
-        pass
-    parts = hostname.rstrip(".").split(".")
-    if len(parts) >= 2:
-        return ".".join(parts[-2:]).lower()
-    return hostname.lower()
+    from .predictor import get_registered_domain
+    return get_registered_domain(hostname)
 
 
 def _is_ip_address(hostname: str) -> bool:
@@ -78,9 +66,9 @@ def lookup_tls(hostname: str, port: int = 443, timeout: float = 3.0) -> Dict[str
     """Inspect the TLS certificate presented by hostname:port."""
     if not hostname:
         return {"available": False, "error": "Missing hostname"}
-    ctx = ssl.create_default_context()
+    ctx = verified_tls_context()
     try:
-        with socket.create_connection((hostname, port), timeout=timeout) as sock:
+        with socket.create_connection((public_address(hostname, port), port), timeout=timeout) as sock:
             with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
                 cert = ssock.getpeercert()
                 if not cert:

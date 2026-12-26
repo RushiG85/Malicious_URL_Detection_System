@@ -120,7 +120,7 @@
     function renderTooltip(url, payload) {
         const tip = ensureTooltip();
         tip.innerHTML = "";
-        const status = String(payload.status || "CHECKING").toUpperCase();
+        const status = payload.status === "CHECKING" ? "CHECKING" : scanDisplay.verdict(payload);
         tip.className = "tip visible";
         if (status === "SAFE") tip.classList.add("safe");
         else if (status === "SUSPICIOUS") tip.classList.add("suspicious");
@@ -134,7 +134,7 @@
         badge.textContent = status === "CHECKING" ? "Checking link..." : status;
         const score = document.createElement("span");
         score.className = "score";
-        score.textContent = payload.risk_score != null ? `Risk ${payload.risk_score}/100` : "";
+        score.textContent = scanDisplay.score(payload.risk_score) !== null ? `Risk ${payload.risk_score}/100` : "";
         row.appendChild(badge);
         row.appendChild(score);
 
@@ -144,10 +144,7 @@
 
         const reasonLine = document.createElement("div");
         reasonLine.className = "reason";
-        const firstReason = Array.isArray(payload.reasons) && payload.reasons.length > 0
-            ? payload.reasons[0]
-            : payload.reason || "Analyzing URL patterns...";
-        reasonLine.textContent = firstReason;
+        reasonLine.textContent = status === "CHECKING" ? "Checking this link..." : payload.reason || scanDisplay.reasons(payload)[0];
 
         tip.appendChild(row);
         tip.appendChild(urlLine);

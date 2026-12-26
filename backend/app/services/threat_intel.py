@@ -37,6 +37,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+from threading import Lock
 from datetime import datetime, timezone
 from typing import Optional
 from urllib.parse import urlsplit
@@ -48,6 +49,17 @@ logger = logging.getLogger("url_detection.threat_intel")
 # ---------------------------------------------------------------------------
 
 # { url: (timestamp_float, result_or_None) }
+_cache_lock = Lock()
+
+
+def _remember(cache, key, entry):
+    """Limit retained URL keys even when scans never repeat."""
+    with _cache_lock:
+        if len(cache) >= 2048 and key not in cache:
+            cache.pop(next(iter(cache)))
+        cache[key] = entry
+
+
 _gsb_cache: dict[str, tuple[float, Optional[dict]]] = {}
 _GSB_CACHE_TTL: float = 300.0  # 5 minutes
 
@@ -75,7 +87,7 @@ def check_google_safe_browsing(url: str) -> Optional[dict]:
     """Query the Google Safe Browsing v4 API for the given URL.
 
     Returns a dict with threat information when the URL is listed, ``None``
-    when it is clean or when the API key is missing / the request fails.
+    when unconfigured. Successful no-match and lookup failure are distinct.
 
     The result is cached for _GSB_CACHE_TTL seconds.
     """
@@ -120,13 +132,13 @@ def check_google_safe_browsing(url: str) -> Optional[dict]:
             response.raise_for_status()
             data = response.json()
 
-        result: Optional[dict] = data if data.get("matches") else None
+        result = {"matches": data.get("matches", [])}
 
     except Exception as exc:
         logger.debug("Google Safe Browsing check failed for %r: %s", url, exc)
-        result = None
+        return {"unavailable": True}
 
-    _gsb_cache[url] = (now, result)
+    _remember(_gsb_cache, url, (now, result))
     return result
 
 
@@ -137,7 +149,7 @@ def check_google_safe_browsing(url: str) -> Optional[dict]:
 def check_urlhaus(url: str) -> Optional[dict]:
     """Query URLhaus (or local vetted threat indicators) for known malicious URLs.
 
-    Returns a dict describing the match when listed, or ``None`` otherwise.
+    Return a match, no-match, rate-limit or unavailable result. None means disabled.
     Can be disabled by setting ``ENABLE_URLHAUS=false`` in the environment.
     """
     try:
@@ -146,9 +158,8 @@ def check_urlhaus(url: str) -> Optional[dict]:
     except Exception:
         host = ""
 
-    lower_url = str(url or "").lower()
     for indicator, (source, category) in _VETTED_THREAT_HOSTS.items():
-        if host == indicator or indicator in lower_url:
+        if host == indicator or host.endswith("." + indicator):
             return {
                 "listed": True,
                 "source": source,
@@ -182,12 +193,16 @@ def check_urlhaus(url: str) -> Optional[dict]:
             resp = client.post(endpoint, data={"url": url}, headers=headers)
             if resp.status_code == 429:
                 # Rate-limited — absence from a rate-limited feed is NOT proof of safety.
-                logger.debug("URLhaus rate-limited (429) for %r", url)
+                logger.debug("URLhaus rate-limited (429)")
                 result = {
                     "listed": None,          # None = unknown, not False
                     "rate_limited": True,
                     "source": "urlhaus",
                 }
+            elif resp.status_code in (401, 403):
+                logger.debug("URLhaus authentication denied (HTTP %d)", resp.status_code)
+                return {"listed": None, "unavailable": True, "source": "urlhaus",
+                        "reason": "authentication_failed"}
             elif resp.status_code == 200:
                 data = resp.json()
                 if data.get("query_status") == "ok":
@@ -198,11 +213,17 @@ def check_urlhaus(url: str) -> Optional[dict]:
                         "url_status": data.get("url_status"),
                         "tags": data.get("tags") or [],
                     }
+                elif data.get("query_status") == "no_results":
+                    result = {"listed": False, "source": "urlhaus"}
     except Exception as exc:
-        logger.debug("URLhaus lookup failed for %r: %s", url, exc)
+        logger.debug("URLhaus lookup failed (%s)", type(exc).__name__)
         result = None
 
-    _urlhaus_cache[url] = (now, result)
+    if result is None:
+        return {"listed": None, "unavailable": True}
+    if result.get("rate_limited"):
+        return result
+    _remember(_urlhaus_cache, url, (now, result))
     return result
 
 
@@ -221,12 +242,10 @@ def get_domain_age_days(url: str) -> Optional[int]:
     if not hostname:
         return None
 
-    # Derive registered domain (best-effort two-label extraction).
-    parts = hostname.split(".")
-    if len(parts) >= 2:
-        registered_domain = ".".join(parts[-2:])
-    else:
-        registered_domain = hostname
+    from .predictor import get_registered_domain, is_ip_address
+    if is_ip_address(hostname) or "." not in hostname:
+        return None
+    registered_domain = get_registered_domain(hostname)
 
     now = time.monotonic()
     cached = _whois_cache.get(registered_domain)
@@ -256,7 +275,7 @@ def get_domain_age_days(url: str) -> Optional[int]:
         logger.debug("WHOIS lookup failed for %r: %s", registered_domain, exc)
         age = None
 
-    _whois_cache[registered_domain] = (now, age)
+    _remember(_whois_cache, registered_domain, (now, age))
     return age
 
 
@@ -274,7 +293,7 @@ _URL_SHORTENERS = {
 }
 
 # In-memory cache: { original_url: (timestamp, resolved_url) }
-_unshorten_cache: dict[str, tuple[float, str]] = {}
+_unshorten_cache: dict[str, tuple[float, str, tuple[str, ...]]] = {}
 _UNSHORTEN_CACHE_TTL: float = 600.0  # 10 minutes
 
 
@@ -290,7 +309,7 @@ def _is_shortener_url(url: str) -> bool:
     )
 
 
-def resolve_short_url(url: str) -> str:
+def resolve_short_url(url: str, chain=None) -> str:
     """Follow redirect chain for known shortener URLs and return the final URL.
 
     Uses HEAD requests only (no body download) with:
@@ -315,43 +334,24 @@ def resolve_short_url(url: str) -> str:
     now = time.monotonic()
     cached = _unshorten_cache.get(url)
     if cached is not None:
-        ts, resolved = cached
+        ts, resolved, hops = cached
         if now - ts < _UNSHORTEN_CACHE_TTL:
+            if chain is not None:
+                chain.extend(hops)
             return resolved
 
     resolved = url
     try:
-        import httpx
-
-        current = url
-        for _ in range(5):  # max 5 hops
-            with httpx.Client(
-                timeout=3.0,
-                follow_redirects=False,
-                verify=False,  # skip SSL errors on shorteners
-            ) as client:
-                resp = client.head(current)
-
-            if resp.status_code in (301, 302, 303, 307, 308):
-                location = resp.headers.get("location", "").strip()
-                if not location:
-                    break
-                # Resolve relative Location headers
-                if location.startswith("/"):
-                    parsed = urlsplit(current)
-                    location = f"{parsed.scheme}://{parsed.netloc}{location}"
-                current = location
-            else:
-                break
-
-        resolved = current
-        logger.info("Unshortened %r -> %r", url, resolved)
-
+        from .content_inspector import inspect_public
+        hops = []
+        resolved, _ = inspect_public(url, method="HEAD", chain=hops)
     except Exception as exc:
         logger.debug("URL unshortening failed for %r: %s", url, exc)
-        resolved = url
+        return url
 
-    _unshorten_cache[url] = (now, resolved)
+    if chain is not None:
+        chain.extend(hops)
+    _remember(_unshorten_cache, url, (now, resolved, tuple(hops)))
     return resolved
 
 

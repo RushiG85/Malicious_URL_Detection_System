@@ -83,7 +83,7 @@
             <div class="risk-score-header">
                 <span class="risk-score-label">Risk Score</span>
                 <div class="risk-score-value">
-                    <strong id="risk-score">0</strong>
+                    <strong id="risk-score">--</strong>
                     <span>/100</span>
                 </div>
             </div>
@@ -92,12 +92,12 @@
                 <div id="risk-marker" class="risk-marker" style="left: 0%;"></div>
             </div>
             <div class="risk-range-labels">
-                <span class="safe-range">SAFE<br><small>0–49</small></span>
-                <span class="suspicious-range">SUSPICIOUS<br><small>50–84</small></span>
-                <span class="malicious-range">MALICIOUS<br><small>85–100</small></span>
+                <span class="safe-range">Safe<br>0&ndash;49</span>
+                <span class="suspicious-range">Suspicious<br>50&ndash;84</span>
+                <span class="malicious-range">Malicious<br>85&ndash;100</span>
             </div>
             <div id="risk-range-description" class="risk-range-description">
-                Safe: 0–49 • Suspicious: 50–84 • Malicious: 85–100
+                Waiting for the final score.
             </div>
         </div>
 
@@ -132,6 +132,7 @@
 </div>
 
 <script src="../scripts/i18n.js"></script>
+<script src="../scripts/scan-display.js"></script>
 <script src="popup.js"></script>
 
 </body>

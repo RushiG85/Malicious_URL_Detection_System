@@ -18,6 +18,7 @@ Usage:
 from __future__ import annotations
 
 import os
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -72,18 +73,19 @@ class Settings:
         os.getenv("TRUSTED_DOMAINS_FILE", str(_BASE_DIR / "data" / "trusted_domains.txt"))
     ))
 
-    # ---- Risk formula weights (R = w_ml·M + w_threat·T + w_domain·D) ---
-    # Stored as env-overridable floats so the formula can be tuned without
-    # code changes.  Values must sum to 1.0; they are normalised at runtime.
-    risk_weight_ml: float = field(default_factory=lambda: float(
-        os.getenv("RISK_WEIGHT_ML", "0.50")
-    ))
-    risk_weight_threat: float = field(default_factory=lambda: float(
-        os.getenv("RISK_WEIGHT_THREAT", "0.30")
-    ))
-    risk_weight_domain: float = field(default_factory=lambda: float(
-        os.getenv("RISK_WEIGHT_DOMAIN", "0.20")
-    ))
+    # Relative weights for the five evidence sources. "domain" retains
+    # the original environment name for URL and host structure rules.
+    risk_weight_ml: float = field(default_factory=lambda: float(os.getenv("RISK_WEIGHT_ML", "0.50")))
+    risk_weight_domain: float = field(default_factory=lambda: float(os.getenv("RISK_WEIGHT_DOMAIN", "0.20")))
+    risk_weight_threat: float = field(default_factory=lambda: float(os.getenv("RISK_WEIGHT_THREAT", "0.15")))
+    risk_weight_html: float = field(default_factory=lambda: float(os.getenv("RISK_WEIGHT_HTML", "0.10")))
+    risk_weight_age: float = field(default_factory=lambda: float(os.getenv("RISK_WEIGHT_AGE", "0.05")))
+
+    def __post_init__(self):
+        weights = (self.risk_weight_ml, self.risk_weight_domain, self.risk_weight_threat,
+                   self.risk_weight_html, self.risk_weight_age)
+        if any(w < 0 for w in weights) or not 0 < sum(weights) < math.inf:
+            raise ValueError("Risk weights must be finite, nonnegative and have a positive total")
 
     # ---- Rate limiting --------------------------------------------------
     rate_limit_per_minute: int = field(default_factory=lambda: int(

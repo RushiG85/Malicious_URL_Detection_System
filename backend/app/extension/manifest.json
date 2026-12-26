@@ -47,7 +47,7 @@
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],
-      "js": ["content/link-hover.js"],
+      "js": ["scripts/scan-display.js", "content/link-hover.js", "content/form-watch.js"],
       "run_at": "document_idle"
     }
   ],

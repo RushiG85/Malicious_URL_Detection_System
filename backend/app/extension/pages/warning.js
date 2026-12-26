@@ -61,97 +61,6 @@
     // HELPER FUNCTIONS
     // ============================================================
 
-    function clamp(value, min, max) {
-        return Math.min(
-            Math.max(value, min),
-            max
-        );
-    }
-
-
-    function formatNumber(value, decimals = 2) {
-
-        const number = Number(value);
-
-        if (!Number.isFinite(number)) {
-            return "--";
-        }
-
-        return number.toFixed(decimals);
-    }
-
-
-    function normalizeStatus(value) {
-
-        const status =
-            String(value || "")
-                .trim()
-                .toUpperCase();
-
-
-        if (
-            status === "MALICIOUS" ||
-            status === "PHISHING"
-        ) {
-            return "MALICIOUS";
-        }
-
-
-        if (
-            status === "SUSPICIOUS"
-        ) {
-            return "SUSPICIOUS";
-        }
-
-
-        if (
-            status === "SAFE" ||
-            status === "LEGITIMATE"
-        ) {
-            return "SAFE";
-        }
-
-
-        return "UNKNOWN";
-    }
-
-
-    function getProbability(data) {
-
-        let probability =
-            data.ml_phishing_probability ??
-            data.ml_phishing_probability_percent ??
-            data.ml_probability ??
-            data.phishing_probability ??
-            0;
-
-
-        probability = Number(probability);
-
-
-        if (!Number.isFinite(probability)) {
-            return 0;
-        }
-
-
-        // If backend returns 0-1,
-        // convert it to percentage.
-        if (
-            probability >= 0 &&
-            probability <= 1
-        ) {
-            probability *= 100;
-        }
-
-
-        return clamp(
-            probability,
-            0,
-            100
-        );
-    }
-
-
     function showError(message) {
 
         if (!errorElement) {
@@ -290,43 +199,9 @@
     // ============================================================
 
     function getURLFromQueryString() {
-
-        const params =
-            new URLSearchParams(
-                window.location.search
-            );
-
-
-        const encodedURL =
-            params.get("url");
-
-
-        if (!encodedURL) {
-            return null;
-        }
-
-
-        try {
-
-            return decodeURIComponent(
-                encodedURL
-            );
-
-        } catch (error) {
-
-            console.error(
-                "[WARNING] URL decode error:",
-                error
-            );
-
-            return encodedURL;
-        }
+        // URLSearchParams already decodes the outer query parameter.
+        return new URLSearchParams(location.search).get("url");
     }
-
-
-    // ============================================================
-    // DISPLAY URL
-    // ============================================================
 
     function displayURL(url) {
 
@@ -344,333 +219,60 @@
     // DISPLAY SCORES
     // ============================================================
 
-    function displayScores(data) {
-
-        let riskScore =
-            Number(
-                data.risk_score ??
-                data.ml_risk_score ??
-                0
-            );
-
-
-        let safetyScore =
-            Number(
-                data.safety_score ??
-                (100 - riskScore)
-            );
-
-
-        if (!Number.isFinite(riskScore)) {
-            riskScore = 0;
+    function displayResult(data, target) {
+        const status = scanDisplay.verdict(data);
+        const reasons = scanDisplay.reasons(data);
+        const risk = scanDisplay.score(data.risk_score);
+        const safety = scanDisplay.score(data.safety_score);
+        const probability = scanDisplay.unavailable(data) ? null : scanDisplay.score(data.ml_phishing_probability);
+        const malicious = status === "MALICIOUS";
+        const suspicious = status === "SUSPICIOUS";
+        const color = malicious ? "#b91c1c" : suspicious ? "#b45309" : "#475569";
+        const badge = document.querySelector(".badge");
+        badge.textContent = status;
+        badge.title = scanDisplay.unavailable(data) ? "Model unavailable" : "Model " + (data.model_version || "unknown");
+        badge.style.background = color;
+        badge.style.color = "white";
+        const title = document.querySelector("h1");
+        title.style.color = color;
+        title.textContent = malicious ? "Malicious page blocked" : suspicious ? "Suspicious link" :
+            status === "SAFE" ? "Scan reported safe" : "Safety could not be verified";
+        document.querySelector(".subtitle").textContent = malicious
+            ? "The scan flagged this address as malicious. Go back to avoid exposing your information."
+            : suspicious ? "The scan found warning signs. Verify the destination before you continue."
+            : status === "SAFE" ? "The saved scan does not explain this warning. Check the address again."
+            : "The scan is incomplete or uncertain. This page may still be unsafe.";
+        const advice = [];
+        const evidence = reasons.join(" ");
+        if (/program|download|executable|malware/i.test(evidence) || data.urlhaus_flagged)
+            advice.push("Do not open files from this page. Delete any unexpected downloads.");
+        if (/phishing|password|login|sign.in|credential/i.test(evidence) || data.openphish_flagged)
+            advice.push("Open the official app or type its address yourself. Do not enter passwords or verification codes here.");
+        if (/redirect|different destination|shorten/i.test(evidence))
+            advice.push("Ask the sender for a direct link and check its domain.");
+        if (!advice.length) advice.push("Go back and confirm the address with a trusted source before sharing personal information.");
+        document.getElementById("warning-advice").textContent = advice.join(" ");
+        originalURL = target || data.url || null;
+        displayURL(originalURL);
+        riskScoreElement.textContent = risk ?? "--";
+        safetyScoreElement.textContent = safety ?? "--";
+        const prediction = String(data.ml_prediction || "").toUpperCase();
+        mlPredictionElement.textContent = !scanDisplay.unavailable(data) &&
+            ["MALICIOUS", "SAFE", "LEGITIMATE", "PHISHING", "SUSPICIOUS", "INCONCLUSIVE"].includes(prediction)
+            ? prediction : "Unavailable";
+        mlProbabilityElement.textContent = probability === null ? "Unavailable" : probability + "%";
+        mlProgressElement.style.width = (probability ?? 0) + "%";
+        mlProgressElement.style.background = "#64748b";
+        reasonsListElement.replaceChildren();
+        for (const reason of reasons) {
+            const item = document.createElement("li");
+            item.textContent = reason;
+            reasonsListElement.appendChild(item);
         }
-
-
-        if (!Number.isFinite(safetyScore)) {
-            safetyScore =
-                100 - riskScore;
-        }
-
-
-        riskScore =
-            clamp(
-                riskScore,
-                0,
-                100
-            );
-
-
-        safetyScore =
-            clamp(
-                safetyScore,
-                0,
-                100
-            );
-
-
-        if (riskScoreElement) {
-
-            riskScoreElement.textContent =
-                formatNumber(
-                    riskScore,
-                    0
-                );
-        }
-
-
-        if (safetyScoreElement) {
-
-            safetyScoreElement.textContent =
-                formatNumber(
-                    safetyScore,
-                    0
-                );
-        }
+        if (risk === null || scanDisplay.unavailable(data)) {
+            showError("Some scan details are unavailable. Go back and scan the address again.");
+        } else hideError();
     }
-
-
-    // ============================================================
-    // DISPLAY ML RESULT
-    // ============================================================
-
-    function displayMLResult(data) {
-
-        const mlStatus =
-            normalizeStatus(
-                data.ml_prediction ||
-                data.prediction ||
-                data.status
-            );
-
-
-        const probability =
-            getProbability(data);
-
-
-        // --------------------------------------------------------
-        // ML PREDICTION
-        // --------------------------------------------------------
-
-        if (mlPredictionElement) {
-
-            if (
-                mlStatus === "MALICIOUS"
-            ) {
-
-                mlPredictionElement.textContent =
-                    "PHISHING";
-
-                mlPredictionElement.style.color =
-                    "#b91c1c";
-
-            } else if (
-                mlStatus === "SUSPICIOUS"
-            ) {
-
-                mlPredictionElement.textContent =
-                    "SUSPICIOUS";
-
-                mlPredictionElement.style.color =
-                    "#c2410c";
-
-            } else if (
-                mlStatus === "SAFE"
-            ) {
-
-                mlPredictionElement.textContent =
-                    "LEGITIMATE";
-
-                mlPredictionElement.style.color =
-                    "#15803d";
-
-            } else {
-
-                mlPredictionElement.textContent =
-                    "UNKNOWN";
-
-                mlPredictionElement.style.color =
-                    "#555555";
-            }
-        }
-
-
-        // --------------------------------------------------------
-        // PHISHING PROBABILITY
-        // --------------------------------------------------------
-
-        if (mlProbabilityElement) {
-
-            mlProbabilityElement.textContent =
-                `${formatNumber(
-                    probability,
-                    2
-                )}%`;
-
-
-            if (probability >= 85) {
-
-                mlProbabilityElement.style.color =
-                    "#b91c1c";
-
-            } else if (
-                probability >= 50
-            ) {
-
-                mlProbabilityElement.style.color =
-                    "#c2410c";
-
-            } else {
-
-                mlProbabilityElement.style.color =
-                    "#15803d";
-            }
-        }
-
-
-        // --------------------------------------------------------
-        // PROGRESS BAR
-        // --------------------------------------------------------
-
-        if (mlProgressElement) {
-
-            mlProgressElement.style.width =
-                `${probability}%`;
-
-
-            if (probability >= 85) {
-
-                mlProgressElement.style.background =
-                    "#dc2626";
-
-            } else if (
-                probability >= 50
-            ) {
-
-                mlProgressElement.style.background =
-                    "#f97316";
-
-            } else {
-
-                mlProgressElement.style.background =
-                    "#16a34a";
-            }
-        }
-    }
-
-
-    // ============================================================
-    // DISPLAY DETECTION REASONS
-    // ============================================================
-
-    function displayReasons(data) {
-
-        if (!reasonsListElement) {
-            return;
-        }
-
-
-        reasonsListElement.innerHTML = "";
-
-
-        let reasons =
-            data.reasons;
-
-
-        if (!Array.isArray(reasons)) {
-
-            if (
-                typeof reasons === "string" &&
-                reasons.trim()
-            ) {
-
-                reasons = [
-                    reasons.trim()
-                ];
-
-            } else {
-
-                reasons = [];
-            }
-        }
-
-
-        if (reasons.length === 0) {
-
-            const item =
-                document.createElement("li");
-
-
-            item.textContent =
-                "No specific detection reasons were returned by the analyzer.";
-
-
-            reasonsListElement.appendChild(
-                item
-            );
-
-
-            return;
-        }
-
-
-        reasons.forEach((reason) => {
-
-            const item =
-                document.createElement("li");
-
-
-            item.textContent =
-                String(reason);
-
-
-            reasonsListElement.appendChild(
-                item
-            );
-        });
-    }
-
-
-    // ============================================================
-    // DISPLAY COMPLETE RESULT
-    // ============================================================
-
-    function displayResult(data, fallbackURL = null) {
-
-        hideError();
-
-
-        if (!data) {
-
-            if (fallbackURL) {
-
-                originalURL =
-                    fallbackURL;
-
-                displayURL(
-                    fallbackURL
-                );
-            }
-
-
-            showError(
-                "No scan information was found for this website."
-            );
-
-
-            return;
-        }
-
-
-        // --------------------------------------------------------
-        // IMPORTANT
-        //
-        // At this point "data" must be the actual backend result.
-        // Not the outer tabScan object.
-        // --------------------------------------------------------
-
-        const url =
-            data.url ||
-            fallbackURL ||
-            originalURL ||
-            "Unknown URL";
-
-
-        originalURL = url;
-
-
-        displayURL(url);
-
-        displayScores(data);
-
-        displayMLResult(data);
-
-        displayReasons(data);
-    }
-
-
-    // ============================================================
-    // CONTINUE ANYWAY
-    // ============================================================
 
     async function continueAnyway() {
 
@@ -835,102 +437,16 @@
                 getURLFromQueryString();
 
 
-            if (queryURL) {
-
-                originalURL =
-                    queryURL;
-
-                displayURL(
-                    queryURL
-                );
-            }
-
-
-            // ----------------------------------------------------
-            // Get current tab
-            // ----------------------------------------------------
-
-            const tab =
-                await getCurrentTab();
-
-
-            if (!tab || !tab.id) {
-
-                showError(
-                    "Unable to access the current browser tab."
-                );
-
+            displayResult({}, queryURL);
+            const tab = await getCurrentTab();
+            if (!tab?.id) return;
+            const storedScan = await getStoredScan(tab.id);
+            const target = storedScan?.url || storedScan?.result?.url;
+            if (!storedScan?.result || !target || (queryURL && queryURL !== target)) {
+                showError("No matching scan was found for this address. Go back and scan it again.");
                 return;
             }
-
-
-            // ----------------------------------------------------
-            // Get exact scan from background
-            // ----------------------------------------------------
-
-            const storedScan =
-                await getStoredScan(
-                    tab.id
-                );
-
-
-            console.log(
-                "[WARNING] Stored scan:",
-                storedScan
-            );
-
-
-            if (
-                storedScan &&
-                storedScan.result
-            ) {
-
-                // =================================================
-                // IMPORTANT FIX
-                //
-                // Background returns:
-                //
-                // {
-                //     url: "...",
-                //     result: {...},
-                //     timestamp: ...
-                // }
-                //
-                // We must display storedScan.result.
-                // =================================================
-
-                displayResult(
-                    storedScan.result,
-                    storedScan.url ||
-                    queryURL
-                );
-
-
-                return;
-            }
-
-
-            // ----------------------------------------------------
-            // Fallback
-            // ----------------------------------------------------
-
-            if (queryURL) {
-
-                displayURL(
-                    queryURL
-                );
-
-                showError(
-                    "The scan result could not be loaded from the background service."
-                );
-
-            } else {
-
-                showError(
-                    "No scan result or original URL was found."
-                );
-            }
-
+            displayResult(storedScan.result, target);
         } catch (error) {
 
             console.error(

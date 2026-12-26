@@ -459,15 +459,8 @@
                 </span>
             </div>
 
-            <h1>
-                Potentially Malicious Website
-            </h1>
-
-            <p class="subtitle">
-                Our security system detected indicators associated
-                with phishing or malicious activity on this website.
-                For your protection, access has been blocked.
-            </p>
+            <h1>Checking the warning</h1>
+            <p class="subtitle" role="status">Wait for the saved scan before continuing.</p>
 
             <!-- Detected URL -->
             <div class="section">
@@ -594,16 +587,8 @@
             <!-- Recommendation -->
             <div class="recommendation">
 
-                <strong>Security Recommendation:</strong>
-
-                Do not enter passwords, banking information,
-                OTPs, credit card details, or other sensitive
-                information on this website.
-
-                If you reached this page unexpectedly,
-                it is recommended that you return to the
-                previous page.
-
+                <strong>Recommended action</strong>
+                <span id="warning-advice">Go back if you cannot verify the destination.</span>
             </div>
 
             <!-- Error -->
@@ -659,6 +644,7 @@
 
     </div>
 
+    <script src="../scripts/scan-display.js"></script>
     <script src="warning.js"></script>
 
 </body>

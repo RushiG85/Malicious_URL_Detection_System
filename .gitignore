@@ -1,56 +1,75 @@
-# ============================================================
-# Malicious URL Detection System — .gitignore
-# ============================================================
-
-# --- Python ---
+# Python environments and build outputs
+/Malicious_URL_Detection/
+/malicious_url_env/
+.venv/
+.venv-*/
+.env/
+virtualenv/
+venv/
+env/
 __pycache__/
 *.py[cod]
-*.pyo
 *.pyd
 *.so
 *.egg
 *.egg-info/
-dist/
 build/
+dist/
 
-# --- Virtual environments ---
-Malicious_URL_Detection/
-malicious_url_env/
-venv/
-.venv/
-env/
-
-# --- Environment / secrets ---
+# Local configuration and credentials
 .env
 .env.*
 !.env.example
+!.env.sample
 
-# --- Runtime database (auto-created on first run) ---
-data/scan_history.db
-data/*.db
-data/*.sqlite
+# Private scan history, SQLite journals and live reputation caches
+/data/*.db
+/data/*.db-*
+/data/*.sqlite*
+/data/openphish_cache.json
+/data/openphish_cache.tmp
+/data/phishing_database_cache.json
+/data/phishing_database_cache.tmp
+*.log
 
-# --- ML model binaries (large — use Git LFS if needed) ---
-ml/saved_models/*.pkl
-ml/saved_models/*.pkl.bak
-ml/saved_models/*.joblib
+# Keep production metadata in Git. Distribute trusted binaries separately.
+/ml/saved_models/*
+!/ml/saved_models/url_model_v1_0.json
+/ml/archive/
+*.joblib
+*.joblib.*
+*.pkl
+*.pickle
+*.onnx
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
 
-# --- ML intermediate / raw datasets (large) ---
-ml/dataset/prepared/combined_urls.csv
-ml/dataset/prepared/combined_urls_v3.csv
-ml/dataset/PhiUSIIL_Phishing_URL_Dataset.csv
+# Keep all five V1.0 inputs, inventory.json and dataset documentation.
+/ml/dataset/sources/
+/ml/dataset/prepared/v*/
+/ml/dataset/prepared/combined_urls*.csv
+/ml/dataset/PhiUSIIL_Phishing_URL_Dataset.csv
 
-# --- Chrome extension auto-generated cache ---
-backend/app/extension/_metadata/
-
-# --- Test / coverage artefacts ---
-.pytest_cache/
+# Generated extension, benchmark and test files
+/backend/app/extension/_metadata/
+# Locally generated reports. Keep Markdown sources and dataset documentation.
+/*.odt
+/*.pdf
+.~lock.*#
 test_results/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 htmlcov/
 .coverage
+.coverage.*
 coverage.xml
 
-# --- IDE / OS ---
+# Local editor files and OS caches
+/.bob/artifacts/
 .vscode/
 .idea/
 *.swp

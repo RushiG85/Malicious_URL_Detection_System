@@ -1,6 +1,6 @@
 // ============================================================
 // MALICIOUS URL DETECTOR
-// DASHBOARD JAVASCRIPT - V7.4
+// DASHBOARD JAVASCRIPT - V1.0
 // ============================================================
 
 function getCandidateApiBaseUrls() {
@@ -181,7 +181,7 @@ async function probeAPIHealth(baseUrl) {
 
     const data = await response.json();
 
-    if (!data || data.status !== "healthy") {
+    if (!["healthy", "degraded"].includes(data?.status)) {
         throw new Error("Invalid health response");
     }
 
@@ -206,7 +206,7 @@ async function checkAPIStatus(options = {}) {
 
         try {
 
-            await probeAPIHealth(baseUrl);
+            const health = await probeAPIHealth(baseUrl);
 
             const wasDisconnected = !isApiConnected;
 
@@ -224,8 +224,10 @@ async function checkAPIStatus(options = {}) {
             }
 
             if (apiStatusDescription) {
-                apiStatusDescription.textContent =
-                    "Local security engine";
+                const version = health.model?.version;
+                apiStatusDescription.textContent = modelUnavailable(health.model)
+                    || health.status === "degraded" ? "Model unavailable"
+                    : version ? 'Model ' + version : "Model status unknown";
             }
 
             if (wasDisconnected && refreshStatsOnReconnect) {
@@ -259,7 +261,7 @@ async function checkAPIStatus(options = {}) {
 
     if (apiStatusDescription) {
         apiStatusDescription.textContent =
-            "Backend server offline";
+            "Model status unknown";
     }
 
     return false;
@@ -565,6 +567,7 @@ async function analyzeURL() {
             await checkAPIStatus({ refreshStatsOnReconnect: false });
         }
 
+        const scanStart = performance.now();
         const response =
             await fetch(
                 `${API_BASE_URL}/api/analyze`,
@@ -579,7 +582,7 @@ async function analyzeURL() {
                     body: JSON.stringify({
                         url: url,
                         fetch_content: true,
-                        include_explanation: false,
+                        include_explanation: true,
                         include_domain_intel: true
                     })
                 }
@@ -619,11 +622,7 @@ async function analyzeURL() {
         const data =
             await response.json();
 
-        console.log(
-            "V7.4 API analysis result:",
-            data
-        );
-
+        data.roundTripMs = Math.round(performance.now() - scanStart);
         displayResult(data);
 
         /*
@@ -684,7 +683,7 @@ function displayResult(data) {
     const status =
         safeText(
             data.status,
-            "UNKNOWN"
+            "INCONCLUSIVE"
         ).toUpperCase();
 
     const currentRisk =
@@ -755,6 +754,12 @@ function displayResult(data) {
         status
     );
 
+    if (modelUnavailable(data) || !Number.isFinite(data.risk_score)) {
+        if (visualRiskScore) visualRiskScore.textContent = "--";
+        if (riskDescription) riskDescription.textContent = modelUnavailable(data)
+            ? "The model was unavailable. Verify the destination independently."
+            : "The scan returned no final risk score.";
+    }
     updateDetectionReasons(
         data,
         status
@@ -789,199 +794,47 @@ function displayResult(data) {
 // DETECTION REASONS
 // ============================================================
 
-function updateDetectionReasons(
-    data,
-    status
-) {
+function modelUnavailable(data) {
+    return [data?.version, data?.model_version, data?.type, data?.model_type]
+        .some(value => String(value).toLowerCase() === "unavailable")
+        || /model (?:is )?unavailable/i.test(String(data?.reasons || ""));
+}
 
-    if (!reasonsList) {
-        return;
+function updateDetectionReasons(data, status) {
+    if (!reasonsList) return;
+    const reasons = new Set();
+    if (modelUnavailable(data)) reasons.add("The detection model was unavailable. Retry before trusting this link.");
+    else if (status === "INCONCLUSIVE") reasons.add("The checks could not establish whether this link is safe. Verify the sender before continuing.");
+    if (data.openphish_flagged) reasons.add("OpenPhish lists this exact URL as a phishing link.");
+    if (data.gsb_flagged) reasons.add("Google Safe Browsing flagged this address.");
+    if (data.urlhaus_flagged) reasons.add("URLhaus lists this address as a threat.");
+    const raw = Array.isArray(data.reasons) ? data.reasons : String(data.reasons || "").split("|");
+    for (const item of raw) {
+        if (typeof item !== "string") continue;
+        const reason = item.trim();
+        if (!reason || /^(ML confidence is|Model prediction falls|Automated signals are|Model unavailable|Security evidence score|The URL contains strong malicious indicators|The URL requires caution|ML model prediction:)/i.test(reason)) continue;
+        if (data.openphish_flagged && /OpenPhish/i.test(reason)) continue;
+        if (data.gsb_flagged && /Google Safe Browsing/i.test(reason)) continue;
+        if (data.urlhaus_flagged && /^Threat feed match/i.test(reason)) continue;
+        if (/^Machine learning model/i.test(reason)) {
+            if (!modelUnavailable(data)) reasons.add("The address resembles phishing links seen during training.");
+        } else if (/^Trusted-domain safeguard/i.test(reason)) {
+            reasons.add("The registered domain is on the trusted list. Check the page before sharing personal details.");
+        } else if (/^URL query string contains an open-redirect/i.test(reason)) {
+            reasons.add("This link may send you to a different destination.");
+        } else if (/^No (strong|major) malicious/i.test(reason)) {
+            if (status === "SAFE") reasons.add("The checks found no strong signs of a malicious link.");
+        } else reasons.add(reason);
     }
-
-    reasonsList.innerHTML = "";
-
-    let reasons = [];
-
-    /*
-     * Read reasons directly from the V7.4 backend.
-     */
-    if (
-        Array.isArray(data.reasons)
-    ) {
-
-        reasons =
-            data.reasons
-                .map(
-                    (reason) =>
-                        safeText(
-                            reason
-                        ).trim()
-                )
-                .filter(
-                    (reason) =>
-                        reason.length > 0
-                );
-    }
-
-    /*
-     * Some backend versions may return a single
-     * string instead of an array.
-     */
-    else if (
-        typeof data.reasons ===
-        "string"
-    ) {
-
-        reasons =
-            data.reasons
-                .split("|")
-                .map(
-                    (reason) =>
-                        reason.trim()
-                )
-                .filter(
-                    (reason) =>
-                        reason.length > 0
-                );
-    }
-
-
-    // ========================================================
-    // REMOVE DUPLICATE REASONS
-    // ========================================================
-
-    const uniqueReasons = [];
-
-    const seenReasons =
-        new Set();
-
-    reasons.forEach(
-        (reason) => {
-
-            const displayReason =
-                String(
-                    reason
-                ).trim();
-
-            const normalizedReason =
-                displayReason
-                    .toLowerCase()
-                    .replace(
-                        /[.!?]+$/g,
-                        ""
-                    )
-                    .replace(
-                        /\s+/g,
-                        " "
-                    )
-                    .trim();
-
-            if (
-                normalizedReason &&
-                !seenReasons.has(
-                    normalizedReason
-                )
-            ) {
-
-                seenReasons.add(
-                    normalizedReason
-                );
-
-                uniqueReasons.push(
-                    displayReason
-                );
-            }
-        }
-    );
-
-    reasons =
-        uniqueReasons;
-
-
-    // ========================================================
-    // SAFE URL FALLBACK
-    // ========================================================
-
-    /*
-     * If the backend returns no reason for a SAFE URL,
-     * generate accurate generic explanations.
-     *
-     * IMPORTANT:
-     * No hard-coded "chatgpt.com".
-     */
-
-    if (
-        status === "SAFE" &&
-        reasons.length === 0
-    ) {
-
-        const registeredDomain =
-            data.registered_domain ||
-            data.trusted_registered_domain ||
-            extractHostname(
-                data.url
-            );
-
-        reasons = [
-            "No major malicious URL indicators were detected.",
-            "The URL structure appears consistent with a legitimate website.",
-            "No suspicious security-related keywords were detected.",
-            "No IP-based hostname or suspicious custom port was detected."
-        ];
-
-        if (data.trusted_domain && data.trusted_registered_domain) {
-            reasons.push(
-                `Trusted-domain safeguard recognized ${data.trusted_registered_domain} as a known legitimate domain.`
-            );
-        }
-    }
-
-
-    // ========================================================
-    // DISPLAY REASONS
-    // ========================================================
-
-    if (
-        reasons.length > 0
-    ) {
-
-        reasons.forEach(
-            (reason) => {
-
-                const li =
-                    document.createElement(
-                        "li"
-                    );
-
-                li.textContent =
-                    reason;
-
-                reasonsList.appendChild(
-                    li
-                );
-            }
-        );
-
-    } else {
-
-        const li =
-            document.createElement(
-                "li"
-            );
-
-        li.textContent =
-            "No major suspicious URL characteristics detected.";
-
-        reasonsList.appendChild(
-            li
-        );
+    if (!reasons.size) reasons.add(status === "SAFE" ? "The scan found no strong warning signs." : "No specific reason was supplied for this verdict.");
+    reasonsList.replaceChildren();
+    for (const text of reasons) {
+        const li = document.createElement("li");
+        li.textContent = text;
+        reasonsList.appendChild(li);
     }
 }
 
-
-// ============================================================
-// EXTRACT HOSTNAME
-// ============================================================
 
 function extractHostname(url) {
 
@@ -1468,7 +1321,7 @@ function updateRiskVisualization(
         ) {
 
             riskDescription.textContent =
-                "Uncertain — ML confidence is too low to make a definitive determination. Proceed with caution.";
+                "Safety could not be verified. Avoid signing in or downloading files until you confirm the destination.";
 
         } else {
 
@@ -1534,6 +1387,7 @@ async function loadStatistics() {
                 data.malicious_scans ?? 0;
         }
 
+        document.getElementById("inconclusive-scans").textContent = data.inconclusive_scans ?? 0;
         renderAnalyticsCharts(data);
 
     } catch (error) {
@@ -2031,10 +1885,6 @@ function updateIntelBadges(data) {
     if (data.was_shortened) {
         intelBadges.appendChild(createIntelBadge("🔗 Short URL Resolved"));
     }
-    if (data.content_inspection_active) {
-        intelBadges.appendChild(createIntelBadge("🔍 HTML Content Inspected", "good"));
-    }
-
     if (intelBadges.children.length > 0) {
         intelBadges.classList.remove("hidden");
     } else {
@@ -2042,20 +1892,24 @@ function updateIntelBadges(data) {
     }
 }
 
+const xaiSection = document.getElementById("xai-section");
+const xaiBars = document.getElementById("xai-bars");
+const xaiSubtitle = document.getElementById("xai-subtitle");
+
 function updateExplainabilitySection(data) {
     if (!xaiSection || !xaiBars) {
         return;
     }
-    const exp = data.explanation;
+    const exp = modelUnavailable(data) ? null : data.explanation;
     if (!exp) {
         xaiSection.classList.add("hidden");
         return;
     }
 
     const items = [
-        ...(exp.top_risk_increasing || []).slice(0, 4),
-        ...(exp.top_risk_decreasing || []).slice(0, 3)
-    ];
+        ...(Array.isArray(exp.top_risk_increasing) ? exp.top_risk_increasing.slice(0, 4) : []),
+        ...(Array.isArray(exp.top_risk_decreasing) ? exp.top_risk_decreasing.slice(0, 3) : [])
+    ].filter(item => item && Number.isFinite(item.impact));
     xaiBars.innerHTML = "";
 
     if (items.length === 0) {
@@ -2064,7 +1918,7 @@ function updateExplainabilitySection(data) {
     }
 
     if (xaiSubtitle) {
-        xaiSubtitle.textContent = `Attribution method: ${safeText(exp.method, "Tree Attribution")}`;
+        xaiSubtitle.textContent = (data.model_version || "URL model") + " combines several models. Plus signs indicate higher estimated risk and minus signs indicate lower risk.";
     }
 
     const maxAbs = Math.max(
@@ -2103,10 +1957,6 @@ function updateExplainabilitySection(data) {
         row.appendChild(scoreEl);
         xaiBars.appendChild(row);
     });
-
-    if (xaiLimitation && Array.isArray(exp.limitations) && exp.limitations.length > 0) {
-        xaiLimitation.textContent = `Note: ${exp.limitations[0]}`;
-    }
 
     xaiSection.classList.remove("hidden");
 }
@@ -2189,12 +2039,14 @@ function updateSummaryInfoBoxes(data) {
 
     if (boxScanTimeValue) {
         const ms = data.elapsed_ms ?? data.analysis_time_ms;
-        boxScanTimeValue.textContent = ms != null ? `${ms} ms` : "< 1 s";
+        boxScanTimeValue.textContent = Number.isFinite(ms) && ms >= 0
+            ? ms + " ms" : Number.isFinite(data.roundTripMs) ? data.roundTripMs + " ms round trip" : "Unavailable";
     }
 }
 
 // Show the result-info-panel after populating both boxes and domain intel
 function updateResultInfoPanel(data) {
+    updateExplainabilitySection(data);
     updateSummaryInfoBoxes(data);
     updateDomainIntelSection(data);
     if (resultInfoPanel) {
@@ -2385,5 +2237,5 @@ document.addEventListener(
 
 
 // ============================================================
-// END OF DASHBOARD V7.4 JAVASCRIPT
+// END OF DASHBOARD V1.0 JAVASCRIPT
 // ============================================================

@@ -16,7 +16,6 @@ import base64
 import hashlib
 import hmac
 import json
-import os
 import secrets
 import time
 from typing import Any, Dict, Optional
@@ -35,7 +34,6 @@ _TOKEN_TTL_SECONDS = settings.access_token_expire_minutes * 60
 
 try:
     from argon2 import PasswordHasher as _ArgonHasher  # type: ignore
-    from argon2.exceptions import VerifyMismatchError as _VerifyMismatchError  # type: ignore
 
     _argon_hasher = _ArgonHasher()
     _ARGON2_AVAILABLE = True

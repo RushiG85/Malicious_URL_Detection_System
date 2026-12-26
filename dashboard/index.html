@@ -35,7 +35,7 @@
                 <span class="status-dot disconnected" id="api-status-dot"></span>
                 <div>
                     <strong id="api-status-text">Checking API...</strong>
-                    <small id="api-status-description">Checking local security engine...</small>
+                    <small id="api-status-description" aria-live="polite">Checking model...</small>
                 </div>
             </div>
             <div class="footer-divider"></div>
@@ -100,6 +100,13 @@
                     <div class="stat-content">
                         <span>Malicious URLs</span>
                         <strong id="malicious-scans">0</strong>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon neutral" aria-hidden="true">?</div>
+                    <div class="stat-content">
+                        <span>Inconclusive</span>
+                        <strong id="inconclusive-scans">0</strong>
                     </div>
                 </div>
             </div>
@@ -202,6 +209,13 @@
                     </div>
 
                 </div>
+
+                <section id="xai-section" class="xai-section hidden">
+                    <h3>What influenced the model?</h3>
+                    <p id="xai-subtitle"></p>
+                    <div id="xai-bars" class="xai-bars"></div>
+                    <p class="xai-limitation">These factors describe one tree model. The final verdict also uses other models and security checks.</p>
+                </section>
 
                 <!-- Precautionary Measures -->
                 <div id="precautions-section" class="precautions-section hidden" aria-live="polite">
